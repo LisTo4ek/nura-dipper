@@ -1,0 +1,2 @@
+# Screen console instead of the tty console. Back to the tty console: sudo systemctl disable --now dipper-wl
+enable dipper-wl.service

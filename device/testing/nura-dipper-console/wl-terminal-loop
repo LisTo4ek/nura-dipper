@@ -1,0 +1,8 @@
+#!/bin/sh
+# The terminal asks for the password (su), then opens the console session with the status line.
+# Own tmux session (socket dipper-screen), separate from the old console's on tty1, in UTF-8 mode (-u):
+# without it tmux draws every non-ASCII character as "_". After logout it starts again.
+S='LANG=C.UTF-8; export LANG; exec tmux -u -L dipper-screen -f /etc/dipper-wl/tmux.conf new-session -A -s screen'
+# A terminal left over from an earlier start of this script: wait until it is closed
+while pgrep -f '^foot -c /etc/dipper-wl/foot.ini' >/dev/null; do sleep 1; done
+while :; do foot -c /etc/dipper-wl/foot.ini su -l user -c "$S"; sleep 1; done

@@ -1,0 +1,18 @@
+#!/bin/sh
+# On-screen keyboard of the Mi 8 screen console. Started by sway; starts again after a change
+# (dipper-keyboard stops it, this loop reads the settings again).
+#   size:    /etc/dipper-wl/keyboard.conf          colours: /etc/dipper-wl/keyboard-colors.conf
+while :; do
+	HEIGHT_PERCENT=36 GAP=2 RADIUS=7 FONT="Droid Sans 19" TOP_FONT=65 BOTTOM_FONT=65
+	# Line height of the console font in pixels (JetBrains Mono size 11: 39, size 9: 33; foot.ini) and sway's top gap in points
+	LINE_PX=39 TOP=4
+	[ -r /etc/dipper-wl/keyboard.conf ] && . /etc/dipper-wl/keyboard.conf
+	# The screen is 1079 points high (2158 pixels at scale 2). The keyboard takes the rest of the screen
+	# after a whole number of console lines, so the status line sits right on top of it.
+	h=$((1079 * HEIGHT_PERCENT / 100))
+	lines=$(( (1079 - h - TOP) * 2 / LINE_PX ))
+	h=$((1079 - TOP - (lines * LINE_PX + 1) / 2))  # an odd number of lines leaves 1 pixel at most
+	wvkbd-mobintl -H $h --gap "$GAP" -R "$RADIUS" --fn "$FONT" --top-font "$TOP_FONT" --bottom-font "$BOTTOM_FONT" \
+		--colors /etc/dipper-wl/keyboard-colors.conf
+	sleep 1
+done

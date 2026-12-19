@@ -1,0 +1,60 @@
+#!/bin/sh
+# Screen states for the screen console (run by sway, swayidle and the power key).
+#   off | dark | medium | light       set that state
+#   on                                 back on at the last brightness (default medium)
+#   toggle  (power key)                off -> dark -> medium -> light -> off
+#   wake    (not used any more)        back on at the last brightness
+# Brightness values (0-1023) can be changed in /etc/dipper-screen.conf:
+#   BRIGHT_DARK=80 BRIGHT_MEDIUM=300 BRIGHT_LIGHT=1023
+# Only the power key turns the screen back on. While it is off, touch input is switched off
+# and the keyboard is hidden, so touching the dark screen does nothing.
+F=${XDG_RUNTIME_DIR:-/tmp}/dipper-screen-off      # exists while off; holds the time it went off
+LAST=${HOME:-/tmp}/.dipper-screen-level           # last brightness state, kept over restarts
+B=$(ls -d /sys/class/backlight/* 2>/dev/null | head -1)
+BRIGHT_DARK=80 BRIGHT_MEDIUM=300 BRIGHT_LIGHT=1023
+[ -r /etc/dipper-screen.conf ] && . /etc/dipper-screen.conf
+logger -t dipper-screen "${1:-} (from $(cat /proc/$PPID/comm 2>/dev/null))"
+now=$(tr -d . < /proc/uptime | cut -d' ' -f1)      # hundredths of a second since start
+
+last() { l=$(cat "$LAST" 2>/dev/null); case $l in dark|medium|light) echo "$l" ;; *) echo medium ;; esac; }
+
+level() {   # dark|medium|light: screen on at that brightness
+	case $1 in dark) v=$BRIGHT_DARK ;; medium) v=$BRIGHT_MEDIUM ;; light) v=$BRIGHT_LIGHT ;; esac
+	if [ -e "$F" ]; then
+		rm -f "$F"
+		swaymsg -q 'output * power on'
+		swaymsg -q 'input type:touch events enabled'
+		woke=1
+	fi
+	if [ -n "$B" ]; then
+		# The panel driver leaves bl_power at "off" after a power cycle and then refuses new values
+		[ "$(cat "$B/bl_power")" = 0 ] || echo 0 > "$B/bl_power"
+		echo "$v" > "$B/brightness"
+	fi
+	echo "$1" > "$LAST"
+	[ -n "${woke:-}" ] && { sleep 0.5; pkill -USR2 -x wvkbd-mobintl; }
+	return 0
+}
+
+case ${1:-} in
+off)
+	echo "$now" > "$F"
+	pkill -USR1 -x wvkbd-mobintl
+	swaymsg -q 'input type:touch events disabled'
+	swaymsg -q 'output * power off' ;;
+dark|medium|light) level "$1" ;;
+on)
+	[ -e "$F" ] || exit 0
+	level "$(last)" ;;
+toggle)
+	[ -e /etc/dipper-features/power-key.off ] && exit 0
+	if [ -e "$F" ]; then level dark
+	else case $(last) in dark) level medium ;; medium) level light ;; *) "$0" off ;; esac
+	fi ;;
+wake)
+	# The press that turned the screen off counts as activity too: ignore the first second
+	[ -e "$F" ] || exit 0
+	sleep 0.3
+	[ $((now - $(cat "$F" 2>/dev/null || echo 0))) -ge 100 ] && "$0" on ;;
+*) echo "use: $0 off|dark|medium|light|on|toggle|wake" >&2; exit 1 ;;
+esac

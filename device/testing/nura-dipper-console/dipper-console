@@ -1,0 +1,6 @@
+#!/bin/sh
+# Start (or re-enter) the phone's console session with the status line.
+[ "$(id -u)" = 0 ] && { echo "Run dipper-console as a normal user." >&2; exit 1; }
+[ -n "$TMUX" ] && { echo "Already inside the console session."; exit 0; }
+# Own socket and config: a personal tmux stays untouched.
+exec tmux -L dipper-console -f /etc/dipper-console/tmux.conf new-session -A -s dipper

@@ -1,0 +1,47 @@
+#!/bin/sh
+# One status line for tmux:  BAT 63%+ | NET: wifi lst MI 8 100% 10.202.69.2
+#                            BAT 63%  | NET: usb 10.42.0.2
+# Reads /sys and /proc; asks NetworkManager only for the Wi-Fi name and signal.
+PS=${DIPPER_PS:-/sys/class/power_supply}
+NET=${DIPPER_NET:-/sys/class/net}
+ROUTES=${DIPPER_ROUTES:-/proc/net/route}
+
+bat="BAT --"
+cap=$(cat "$PS/qcom-battery/capacity" 2>/dev/null)
+if [ -n "$cap" ]; then
+	# The fuel gauge reports "Not charging" even while charging: use the current (positive = into the battery).
+	cur=$(cat "$PS/qcom-battery/current_now" 2>/dev/null || echo 0)
+	usb=$(cat "$PS/pmi8998-charger/online" 2>/dev/null || echo 0)
+	mark=""
+	[ "$usb" = 1 ] && [ "${cur:-0}" -gt 0 ] && mark="+"
+	bat="BAT $cap%$mark"
+fi
+
+linked() { [ "$(cat "$NET/$1/carrier" 2>/dev/null)" = 1 ]; }
+
+# The link that carries the traffic: default route with the lowest metric, else whichever is connected.
+via=""
+for i in $(awk '$2 == "00000000" { print $7, $1 }' "$ROUTES" 2>/dev/null | sort -n | cut -d' ' -f2) wlan0 usb0; do
+	case $i in wlan0|usb0) linked "$i" && { via=$i; break; } ;; esac
+done
+
+ip=""
+[ -n "$via" ] && ip=$(ip -4 addr show dev "$via" 2>/dev/null | awk '$1 == "inet" { sub("/.*", "", $2); print $2; exit }')
+case $via in
+wlan0)
+	# SIGNAL:SSID of the connected network
+	ap=$(nmcli -t -e no -f IN-USE,SIGNAL,SSID device wifi list ifname wlan0 --rescan no 2>/dev/null | sed -n 's/^\*://p' | head -n 1)
+	net="wifi"
+	if [ -n "$ap" ]; then
+		# 12 characters of the name: the whole line has to fit next to the clock (67 columns)
+		name=$(printf '%s' "${ap#*:}" | cut -c1-12)
+		net="wifi $name ${ap%%:*}%"
+	fi
+	net="$net${ip:+ $ip}" ;;
+usb0)
+	net="usb${ip:+ $ip}" ;;
+*)
+	net="--" ;;
+esac
+# '#' would be a tmux directive
+echo "$bat | NET: $net" | tr -d '#'

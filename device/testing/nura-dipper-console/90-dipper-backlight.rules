@@ -1,0 +1,2 @@
+# Screen console: let the user (group wheel) set brightness; /etc/dipper-wl/screen dark|medium|light
+SUBSYSTEM=="backlight", ACTION=="add", RUN+="/bin/chgrp wheel /sys%p/brightness /sys%p/bl_power", RUN+="/bin/chmod g+w /sys%p/brightness /sys%p/bl_power"

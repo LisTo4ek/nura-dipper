@@ -1,0 +1,23 @@
+[Unit]
+Description=Screen console: terminal with status line and on-screen keyboard (sway)
+After=systemd-user-sessions.service getty@tty1.service
+# The old console's keyboard and screen-off skip themselves while this is enabled (their 80-skip-if-screen-console.conf)
+
+[Service]
+User=user
+PAMName=login
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+StandardInput=tty-force
+StandardOutput=journal
+StandardError=journal
+Environment=XDG_SESSION_TYPE=wayland
+ExecStartPre=+/usr/bin/chvt 7
+ExecStart=/usr/sbin/sway -c /etc/dipper-wl/sway.conf
+ExecStopPost=+/usr/bin/chvt 1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

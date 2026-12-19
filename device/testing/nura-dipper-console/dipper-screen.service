@@ -1,0 +1,12 @@
+[Unit]
+Description=Screen off when idle, power key toggles the screen
+
+[Service]
+ExecStart=/usr/libexec/dipper-screen-start
+# Never leave the screen dark without the program that wakes it
+ExecStopPost=-/bin/sh -c "echo 0 > /sys/class/graphics/fb0/blank"
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

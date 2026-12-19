@@ -1,0 +1,131 @@
+# Console on the Mi 8's own screen for headless use. Two variants, the first one is used when enabled:
+#  - screen console (dipper-wl.service): sway + foot terminal, tmux status line with icons (battery, Wi-Fi,
+#    USB), wvkbd on-screen keyboard with long-press, brightness states on the power key
+#  - tty console: text console on tty1 with buffyboard keyboard, tmux status line, dipper-screen
+pkgname=nura-dipper-console
+pkgver=1
+pkgrel=0
+pkgdesc="Xiaomi Mi 8 screen console: terminal, status line, on-screen keyboard, power-key screen control"
+url="https://github.com/LisTo4ek/nura-dipper"
+license="MIT"
+arch="aarch64"
+options="!check"
+depends="
+	buffyboard
+	font-jetbrains-mono
+	font-nerd-fonts-symbols
+	font-noto-emoji
+	foot
+	iproute2
+	networkmanager-cli
+	nura-dipper-tools
+	sway
+	swayidle
+	tmux
+	wtype
+	wvkbd-mobintl
+"
+makedepends="linux-headers"
+install="$pkgname.post-install"
+# The tty console files were part of device-xiaomi-dipper up to 1-r7
+replaces="device-xiaomi-dipper"
+source="
+	dipper-status
+	dipper-console
+	85-dipper-prompt.sh
+	90-dipper-console.sh
+	dipper-console.autostart
+	dipper-console.tmux.conf
+	dipper-tty-keyboard
+	10-dipper-buffyboard-after-getty.conf
+	50-dipper-buffyboard.conf
+	dipper-screen.c
+	dipper-screen-start
+	dipper-screen.service
+	dipper-screen.conf
+	dipper-keyboard
+	dipper-wl.service
+	80-skip-if-screen-console.conf
+	90-dipper-backlight.rules
+	wl-sway.conf
+	wl-foot.ini
+	wl-tmux.conf
+	wl-status
+	wl-screen
+	wl-idle
+	wl-keyboard
+	wl-keyboard-colors.conf
+	wl-terminal-loop
+	nura-dipper-console.preset
+"
+
+build() {
+	${CC:-gcc} $CPPFLAGS $CFLAGS -Wall -Wextra $LDFLAGS -o "$srcdir"/dipper-screen "$srcdir"/dipper-screen.c
+}
+
+package() {
+	local sd="$pkgdir"/usr/lib/systemd/system
+	# --- tty console (tty1) ---
+	install -Dm755 "$srcdir"/dipper-status "$srcdir"/dipper-console "$srcdir"/dipper-tty-keyboard -t "$pkgdir"/usr/bin/
+	install -Dm644 "$srcdir"/85-dipper-prompt.sh "$srcdir"/90-dipper-console.sh -t "$pkgdir"/etc/profile.d/
+	install -Dm644 "$srcdir"/dipper-console.autostart "$pkgdir"/etc/dipper-console/autostart
+	install -Dm644 "$srcdir"/dipper-console.tmux.conf "$pkgdir"/etc/dipper-console/tmux.conf
+	install -Dm644 "$srcdir"/10-dipper-buffyboard-after-getty.conf -t "$sd"/buffyboard.service.d/
+	install -Dm644 "$srcdir"/50-dipper-buffyboard.conf -t "$pkgdir"/usr/share/buffyboard/buffyboard.conf.d/
+	install -Dm755 "$srcdir"/dipper-screen "$srcdir"/dipper-screen-start -t "$pkgdir"/usr/libexec/
+	install -Dm644 "$srcdir"/dipper-screen.service -t "$sd"/
+	mkdir -p "$sd"/multi-user.target.wants
+	ln -s ../dipper-screen.service "$sd"/multi-user.target.wants/
+	# Screen-off settings and brightness levels, used by both variants
+	install -Dm644 "$srcdir"/dipper-screen.conf -t "$pkgdir"/etc/
+
+	# --- screen console (sway on tty7) ---
+	local wl="$pkgdir"/etc/dipper-wl
+	install -Dm644 "$srcdir"/wl-sway.conf "$wl"/sway.conf
+	install -Dm644 "$srcdir"/wl-foot.ini "$wl"/foot.ini
+	install -Dm644 "$srcdir"/wl-tmux.conf "$wl"/tmux.conf
+	install -Dm644 "$srcdir"/wl-keyboard-colors.conf "$wl"/keyboard-colors.conf
+	local f
+	for f in status screen idle keyboard terminal-loop; do
+		install -Dm755 "$srcdir"/wl-$f "$wl"/$f
+	done
+	install -Dm755 "$srcdir"/dipper-keyboard -t "$pkgdir"/usr/bin/
+	install -Dm644 "$srcdir"/dipper-wl.service -t "$sd"/
+	# The tty console's keyboard and screen-off step aside while the screen console is enabled
+	install -Dm644 "$srcdir"/80-skip-if-screen-console.conf -t "$sd"/buffyboard.service.d/
+	install -Dm644 "$srcdir"/80-skip-if-screen-console.conf -t "$sd"/dipper-screen.service.d/
+	# Backlight writable for the wheel group (brightness states without root)
+	install -Dm644 "$srcdir"/90-dipper-backlight.rules -t "$pkgdir"/usr/lib/udev/rules.d/
+	# Screen console on by default (systemctl disable dipper-wl for the tty console)
+	install -Dm644 "$srcdir"/nura-dipper-console.preset "$pkgdir"/usr/lib/systemd/system-preset/80-nura-dipper-console.preset
+}
+
+sha512sums="
+5b7e90a42568a9235655da8285e1d307519264442cbeaf7f09923fa2a4e2bdf3d438eae3dff9625148bd4cf273723c6465fc4daf37697052adb422007f18a393  dipper-status
+3478f3643945d7b39e60f322b1813e1550b2502356ef2fdf07a7effdb2699ef8c3909de44ccca436b22057234f8c617483e7360448a8635ad379a71b40586952  dipper-console
+4f30b87ce4a6aad43c6c97a948b5f5ba2e48007008cd87820a48a3a20eefaa9e3d1d9246fc122663402bfb715ebee05434a735487158f7a668aa04d56183f678  85-dipper-prompt.sh
+278cb5ffc31df5f0f50592ce80af718f6e76d10ae5efa32919e3c23d27ce4c108de88d70bd86564a1353855a8172c10c6b6dffad4bba4a64ebfd92dcb3daad7d  90-dipper-console.sh
+def7c6b6659e6e1a49394e8956d171642417f816a0aecb82cfef846c5daec7a4e2f2ffc9ae0ca1fd201c18e14c633d81f26061537a07228d40073c36da31338c  dipper-console.autostart
+f9921c521b8fcd431ac99271fa06eb072f69f69eb392392a248e35902585151bf0cef816591cea12335650bef28343475191aa46b28e0bb41d7b8326d7fbd567  dipper-console.tmux.conf
+83d5104bb1c52af87a5e038e5bfa4be2f79871a0c6c4dce5e4e48165007e752607b088f7ce39a95955662cf0ecba54097bf8ca429369cdb71d69ab6aeede5a23  dipper-tty-keyboard
+20a300d40da1326f5a61b51a75cc250e6a1a9d533daf3e1ba61f81dde107275cde1c0fc40afbc35ebc8e8bdf9b83bc2f305296307facc1d1d21669445460f68c  10-dipper-buffyboard-after-getty.conf
+83c1261e080e3cf64b4485796d3468c16c896fc6140be35bf495bceaa732fc670747029ba0c1ba27cebd3fbbc1c968dace044366ab855cfa110ffec194c9b19b  50-dipper-buffyboard.conf
+e3694630b8e52e2a769d2fcc50d0c186a6dcd6637be2054b4d9b72816eae213ec04be333f69548a4dfa43d98391285682e3f049d6bfb1e3218bc15c74fa1164a  dipper-screen.c
+4395ee5df2072bd5fb2d1a5aef31fda07653d8a4145852a7221d17d77ea82a769123c060ea52e12713c7a96d632eb170fbb57cefde5bfce3deccfc04bce5d033  dipper-screen-start
+6ae8ff70c152b5d873b06ebfc3a12c452a3a7f28e32aa9eca3b7af3be562982bce985d5d698b08ff892c3124b3d092dac17a5965d8747934a93203b99ff7b6cb  dipper-screen.service
+1e37db9cb70634fb092a74f128a3b9be6f3986ecc3620f54d7efb0ccaa8619d7f84ad959fdcd8166b1062722d0fb417735a24019215dbbc76784fbd1afc03ddc  dipper-screen.conf
+f305180ab040c156ee7d79dc686bbf6c1f3e3ce502c4cc0b2e89120f30bfbf9dcfd2f162e5beb478500ad73dc15ba2dccb825afa8f32823335913eded10a95b0  dipper-keyboard
+83b81fb2e579e906e698638034d472b0ddff9995dc3b0d0b8070446f2a3032c42b7e294a673303367bf0f01ef84e7ce5189850de1629de6edc851a29081e2aa1  dipper-wl.service
+e6ca594fe4e01e52430c53f0d72b462a1646450f5345e044ac25e495a83bb602f541e4cd25ba8074732cf963c740b2d1bd954d50848380e482684ac73e9db685  80-skip-if-screen-console.conf
+423fe2ff399f0104a4a15123d2e1ac09428dfa5a7198a4a2997f4351d98574a5d87993284271a91af35d93b627b85a6865df042c4b1b99144a5ec594a0c80c11  90-dipper-backlight.rules
+c10f1007dc4cab49981df30c07195138959219819bbce6082819bc8de2895189b73868f04063f860fe4c6d10269fb9f66b139b4c4056688c2e7b512f62815b63  wl-sway.conf
+591d518b1ec09db8e5b199669860f3c7b52f7dd2d990bc274ac6f49198b45b2d85e3bdb37a7b9f147b1060a30b645f6fd80d11aee3e90d5ce3f0d550d9d885c5  wl-foot.ini
+451c73efa97b0fec939face8a1ab80a96588a1b456c466101d6fbffddf4301d33325741da304ff092469ddbb15852f9eca214142696cad2a3cf16157853363ec  wl-tmux.conf
+d7bee484b9d4b177d1ec4530892d425b0969780a532fb2d0f77cb588338f7a17510039dd68ca70becf4380648adf27c32c36d67cb532c077fe79739c98eb53cf  wl-status
+fa37dcddec70c5a66198c45eba8a4ae25ddb550282006aa58e1481c4fddacaba74289ff10917e3f75f50578fbb57cf910de4e9f7492d06d10576fc1e431e0eee  wl-screen
+402bb349c71c81a934ca9f73298408ae6367dd4585903d15e202ff360ab7a452a81c5947ba021f8517b0f45bfb6998a327ee96ec8b591a239def1e122409bede  wl-idle
+479f388b1c5a3f0e94a2f4283ef440d537501075a00d3fe5207c8c56bbc5b645293d4f74c5fe305c431f0757459e3c89230c434d9540795be5f0c152c650ce28  wl-keyboard
+d7b091b8a7d36c63e513825e8083ca761538bdbd0f839997a65b9c21bbfbf90992ab56b2100b644e432c98389ac42392967d72098a35d8299d97b9e9ade69fa0  wl-keyboard-colors.conf
+856827324699c5f47355e01522e1f8f8d42220e8cfde1cf58ed83a0959a04b4f2710352ef8851984498992425445146ab9fc5220b5d683ce1567674cd5fe2939  wl-terminal-loop
+3df19a93a20f30d300a67e4c6dbe60585ce658154828d90af6261a14d6bace346366da1b5d58213fe0495611b306ec13a70c88cb58fbed2a0ea65a0334c9c4fd  nura-dipper-console.preset
+"

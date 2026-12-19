@@ -1,0 +1,67 @@
+#!/bin/sh
+# Change the on-screen keyboard (screen console). No rebuild needed; survives restarts.
+#   dipper-keyboard                     show size and gap
+#   sudo dipper-keyboard 40             height: 40% of the screen (15-60)
+#   sudo dipper-keyboard 40 3           ... and the gap around each key (0-10)
+#   sudo dipper-keyboard reset          size back to the default
+#   sudo dipper-keyboard top-font 65    font of the top row (Esc Tab Ctrl ... Fn) in % of the others (30-150)
+#   sudo dipper-keyboard bottom-font 65 font of the bottom row (page key, arrows, Enter) in % (30-150)
+#   dipper-keyboard colors              show your colours
+#   sudo dipper-keyboard color enter 2980b9            key colour of one key or group
+#   sudo dipper-keyboard color f5 803030 ffffff        ... and its text (then: pressed, pressed text)
+#   sudo dipper-keyboard color enter reset             back to the default ("color reset": all)
+# Keys: a-z 0-9 f1-f12 esc tab ctrl alt shift up down left right enter space backspace tilde ...
+# Groups: all letters numbers symbols fkeys control enter backspace space shortcuts. Also: background pressed active
+DIR=/etc/dipper-wl
+CONF=$DIR/keyboard.conf COLORS=$DIR/keyboard-colors.conf
+usage() { sed -n '3,15s/^# *//p' "$0"; exit "$1"; }
+range() { case $1 in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
+setting() { (HEIGHT_PERCENT=36 GAP=2 TOP_FONT=65 BOTTOM_FONT=65; [ -r $CONF ] && . $CONF; eval echo "\$$1"); }
+# Store one setting, keep the others that were changed before
+save() { k=$1 v=$2; touch $CONF; sed -i "/^$k=/d" $CONF; echo "$k=$v" >> $CONF; }
+root() { [ "$(id -u)" = 0 ] || { echo "Use: sudo dipper-keyboard $*" >&2; exit 1; }; }
+# The keyboard's start loop picks the new settings up
+apply() { pkill -x wvkbd-mobintl; sleep 2; pgrep -x wvkbd-mobintl >/dev/null || echo "The keyboard is not running (screen console off?)." >&2; }
+
+case ${1:-} in
+'') echo "height $(setting HEIGHT_PERCENT)%, gap $(setting GAP), top row font $(setting TOP_FONT)%, bottom row font $(setting BOTTOM_FONT)%"; exit 0 ;;
+-h|--help) usage 0 ;;
+colors) grep -v '^#' $COLORS 2>/dev/null | grep . || echo "Built-in colours (no changes)."; exit 0 ;;
+color)
+	key=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
+	case $key in ''|*[!a-z0-9]*) usage 1 >&2 ;; esac
+	[ $# -ge 3 ] || [ "$key" = reset ] || usage 1 >&2
+	[ $# -le 6 ] || usage 1 >&2
+	root "$@"
+	if [ "$key" = reset ]; then
+		sed -i '/^[^#]/d' $COLORS
+	elif [ "$3" = reset ]; then
+		sed -i "/^$key = /d" $COLORS
+	else
+		shift 2
+		for c in "$@"; do
+			printf '%s\n' "$c" | grep -qxE -e '-|#?[0-9a-fA-F]{6}' || { echo "Not a colour: $c (use RRGGBB, for example 2980b9)" >&2; exit 1; }
+		done
+		sed -i "/^$key = /d" $COLORS
+		echo "$key = $(echo "$*" | tr -d '#')" >> $COLORS
+	fi
+	t=$(date +%s); apply
+	# wvkbd says so when a name is unknown
+	if journalctl --since "@$t" -o cat --no-pager 2>/dev/null | grep -q "colors: .*\"$key\""; then
+		sed -i "/^$key = /d" $COLORS; apply; echo "Unknown key name: $key" >&2; exit 1
+	fi
+	grep "^$key = " $COLORS || echo "$key: default"; exit 0 ;;
+reset) root reset; rm -f $CONF ;;
+top-font)
+	range "${2:-}" 30 150 || usage 1 >&2
+	root "$@"; save TOP_FONT "$2" ;;
+bottom-font)
+	range "${2:-}" 30 150 || usage 1 >&2
+	root "$@"; save BOTTOM_FONT "$2" ;;
+*)
+	range "$1" 15 60 && range "${2:-$(setting GAP)}" 0 10 || usage 1 >&2
+	root "$@"
+	g=${2:-$(setting GAP)}; save HEIGHT_PERCENT "$1"; save GAP "$g" ;;
+esac
+apply
+echo "height $(setting HEIGHT_PERCENT)%, gap $(setting GAP), top row font $(setting TOP_FONT)%, bottom row font $(setting BOTTOM_FONT)%"

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Screen off after IDLE_MINUTES without touch or keys (/etc/dipper-screen.conf, feature screen-off).
+# Only the power key turns it back on (touch does not wake it).
+IDLE_MINUTES=5
+[ -r /etc/dipper-screen.conf ] && . /etc/dipper-screen.conf
+case $IDLE_MINUTES in ''|*[!0-9]*) IDLE_MINUTES=5 ;; esac
+[ -e /etc/dipper-features/screen-off.off ] && IDLE_MINUTES=0
+if [ "$IDLE_MINUTES" -gt 0 ]; then
+	exec swayidle -w timeout $((IDLE_MINUTES * 60)) '/etc/dipper-wl/screen off'
+fi
+exit 0

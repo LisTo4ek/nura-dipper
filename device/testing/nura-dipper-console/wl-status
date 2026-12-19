@@ -1,0 +1,104 @@
+#!/bin/sh
+# Status line with Nerd Font icons for the screen console (needs font-nerd-fonts-symbols and
+# "Symbols Nerd Font Mono" in /etc/dipper-wl/foot.ini). The old console (tty1) keeps dipper-status as text.
+#   󱐋 󰂁 73 󰤨 HomeWiFi 192.168.1.20 󰕓
+# Battery icon in 10% steps (the plain icon also while charging: the bolt shows that), coloured by level:
+#   1-25 red, 26-50 orange, 51-75 blue, 76-100 green
+# 󱐋 (md-lightning_bolt) green = charging, blue = cable plugged in but not charging, grey = unplugged
+# Network: Wi-Fi and USB icons, grey not connected, white connected, green in use
+# Icons: Nerd Fonts 3.4 md-battery_*, md-battery_charging_*, md-wifi_strength_*, md-usb, md-wifi_strength_off_outline
+BAT_ICONS="󰂎 󰁺 󰁻 󰁼 󰁽 󰁾 󰁿 󰂀 󰂁 󰂂 󰁹"
+CHG_ICONS="󰢟 󰢜 󰂆 󰂇 󰂈 󰢝 󰂉 󰢞 󰂊 󰂋 󰂅"
+WIFI_ICONS="󰤯 󰤟 󰤢 󰤥 󰤨"
+
+nth() { n=$1; shift; eval "printf '%s' \"\${$((n + 1))}\""; }   # nth 0 a b c -> a
+
+level_colour() {
+	if   [ "$1" -le 25 ]; then echo '#f28b82'
+	elif [ "$1" -le 50 ]; then echo '#fcad70'
+	elif [ "$1" -le 75 ]; then echo '#8ab4f8'
+	else echo '#81c995'; fi
+}
+
+# Battery state and cable, straight from the kernel
+PS=/sys/class/power_supply; st=""; plugged=""
+# The USB-C port controller (tcpm-source-psy-*) stays "online" after unplugging: only the charger
+# and the USB link count.
+udc_up() { for u in /sys/class/udc/*/state; do [ "$(cat "$u" 2>/dev/null)" = configured ] && return 0; done; return 1; }
+# This phone does not notice unplugging (the USB link stays "configured" until the next plug-in).
+# The cable counts only while the PC answers: the USB route (dipper-usb-internet removes it within
+# seconds when the PC stops answering) or a reachable neighbour on usb0.
+usb_present() {
+	udc_up || return 1
+	ip route show default dev usb0 2>/dev/null | grep -q . && return 0
+	ip neigh show dev usb0 2>/dev/null | grep -qE 'REACHABLE|DELAY|PROBE' && return 0
+	return 1
+}
+for p in "$PS"/*; do
+	case $p in */tcpm-*) continue ;; esac
+	case $(cat "$p/type" 2>/dev/null) in
+	Battery) [ -z "$st" ] && st=$(cat "$p/status" 2>/dev/null) ;;
+	USB|Mains) [ "$(cat "$p/online" 2>/dev/null)" = 1 ] && plugged=1 ;;
+	esac
+done
+usb_present && plugged=1
+if   [ "$st" = Charging ]; then dot='#81c995'
+elif [ -n "$plugged" ];    then dot='#8ab4f8'
+else dot='#9aa0a6'; fi
+
+s=$(/usr/bin/dipper-status)
+bat=${s%% | *}
+pct=${bat#BAT }; pct=${pct%%%*}
+if [ "$pct" -ge 0 ] 2>/dev/null; then
+	[ "$pct" -gt 100 ] && pct=100
+	i=$(( (pct + 5) / 10 ))
+	icon=$(nth $i $BAT_ICONS)   # plain battery: the bolt in front already shows charging
+	b="#[fg=$dot]󱐋#[default] #[fg=$(level_colour "$pct")]$icon#[default] $pct"
+else
+	b="#[fg=$dot]󱐋#[default] 󰂃 --"
+fi
+
+# Network: Wi-Fi and USB icons are always shown, coloured by state:
+#   grey = not connected, white = connected but not used, green = carries the traffic
+#   (default route with the lowest metric). Wi-Fi icon shows the signal in 4 steps; name and address follow.
+NET=/sys/class/net
+linked() {
+	[ "$(cat "$NET/$1/carrier" 2>/dev/null)" = 1 ] || return 1
+	[ "$1" = usb0 ] && { usb_present || return 1; }   # usb0 keeps its carrier after unplugging
+	return 0
+}
+# Address the internet traffic leaves from (USB: 10.42.0.x from the PC, not the fixed 172.16.42.1)
+addr() {
+	a=$(ip -4 route get 1.1.1.1 2>/dev/null | awk -v d="$1" '{ for (i = 1; i < NF; i++) { if ($i == "dev" && $(i+1) != d) exit; if ($i == "src") { print $(i+1); exit } } }')
+	[ -n "$a" ] || a=$(ip -4 addr show dev "$1" 2>/dev/null | awk '$1 == "inet" { sub("/.*", "", $2); print $2; exit }')
+	echo "$a"
+}
+via=""
+for i in $(awk '$2 == "00000000" { print $7, $1 }' /proc/net/route 2>/dev/null | sort -n | cut -d' ' -f2); do
+	case $i in wlan0|usb0) linked "$i" && { via=$i; break; } ;; esac
+done
+GREY='#9aa0a6' WHITE='#e8eaed' GREEN='#81c995'
+if linked wlan0; then
+	ap=$(nmcli -t -e no -f IN-USE,SIGNAL,SSID device wifi list ifname wlan0 --rescan no 2>/dev/null | sed -n 's/^\*://p' | head -n 1)
+	sig=${ap%%:*}
+	# 12 characters of the name: the longest line still fits next to the date
+	name=$(printf '%s' "${ap#*:}" | cut -c1-12 | tr -d '#')
+	if   ! [ "$sig" -ge 0 ] 2>/dev/null; then w=4
+	elif [ "$sig" -ge 75 ]; then w=4
+	elif [ "$sig" -ge 50 ]; then w=3
+	elif [ "$sig" -ge 25 ]; then w=2
+	elif [ "$sig" -gt 0 ];  then w=1
+	else w=0; fi
+	if [ "$via" = wlan0 ]; then n="#[fg=$GREEN]$(nth $w $WIFI_ICONS)#[default]${name:+ $name} $(addr wlan0)"
+	else n="#[fg=$WHITE]$(nth $w $WIFI_ICONS)#[default]${name:+ $name}"; fi
+else
+	n="#[fg=$GREY]󰤮#[default]"
+fi
+if linked usb0; then
+	if [ "$via" = usb0 ]; then u="#[fg=$GREEN]󰕓#[default] $(addr usb0)"
+	else u="#[fg=$WHITE]󰕓#[default]"; fi
+else
+	u="#[fg=$GREY]󰕓#[default]"
+fi
+n="$n $u"
+printf '%s %s\n' "$b" "$n"

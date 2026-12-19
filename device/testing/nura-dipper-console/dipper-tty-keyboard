@@ -1,0 +1,63 @@
+#!/bin/sh
+# Change the on-screen keyboard size, no rebuild needed. Survives reboots.
+#   dipper-tty-keyboard            show the current size
+#   sudo dipper-tty-keyboard 34    height: 34% of the screen (15-50)
+#   sudo dipper-tty-keyboard 34 8  ... and 8 pixels between the keys (0-30)
+#   sudo dipper-tty-keyboard reset size back to the default
+#   dipper-tty-keyboard colors     show the colours in use
+#   sudo dipper-tty-keyboard color enter 2980b9          background of one key or group
+#   sudo dipper-tty-keyboard color f5 803030 ffffff      ... and its text (third value: border)
+#   sudo dipper-tty-keyboard color enter reset           back to the default ("color reset": all)
+# Keys: a-z 0-9 f1-f12 enter space shift backspace tab esc ctrl alt up down left right page tilde minus slash ...
+# Groups: all letters numbers symbols fkeys control. Also: background pressed active
+COLORS=${DIPPER_COLORS:-/etc/buffyboard.conf.d/60-my-colors.conf}
+DEFAULTS=/usr/share/buffyboard/buffyboard.conf.d/50-dipper-buffyboard.conf
+CONF=/etc/systemd/system/buffyboard.service.d/50-keyboard-size.conf
+now() { systemctl show buffyboard -p Environment --value | tr ' ' '\n' | sed -n "s/^$1=//p" | tail -n 1; }
+usage() { sed -n '3,12s/^# *//p' "$0"; exit "$1"; }
+range() { case $1 in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
+
+case ${1:-} in
+'') echo "height $(now BUFFYBOARD_HEIGHT_PERCENT)%, gap $(now BUFFYBOARD_KEY_GAP) px"; exit 0 ;;
+-h|--help) usage 0 ;;
+colors)
+	echo "Default:"; sed -n '/^\[colors\]/,$s/^[a-z0-9].*=/  &/p' "$DEFAULTS"
+	[ -f "$COLORS" ] && { echo "Yours:"; sed -n 's/^[a-z0-9].*=/  &/p' "$COLORS"; }
+	exit 0 ;;
+color)
+	key=$(printf '%s' "${2:-}" | tr 'A-Z' 'a-z')
+	case $key in ''|*[!a-z0-9]*) usage 1 >&2 ;; esac
+	[ $# -ge 3 ] || [ "$key" = reset ] || usage 1 >&2
+	[ $# -le 5 ] || usage 1 >&2
+	if [ "$key" != reset ] && [ "$3" != reset ]; then
+		shift 2
+		for c in "$@"; do
+			printf '%s\n' "$c" | grep -qxE -e '-|#?[0-9a-fA-F]{6}' || { echo "Not a colour: $c (use RRGGBB, for example 2980b9)" >&2; exit 1; }
+		done
+		new="$key = $(echo "$*" | tr -d '#')"
+	fi
+	[ "$(id -u)" = 0 ] || { echo "Use: sudo dipper-tty-keyboard color ..." >&2; exit 1; }
+	mkdir -p "${COLORS%/*}"
+	old=$(sed -n '/^[a-z0-9]/p' "$COLORS" 2>/dev/null | grep -v "^$key = ")
+	[ "$key" = reset ] && old=""
+	printf '[colors]\n%s\n%s\n' "$old" "${new:-}" > "$COLORS"
+	systemctl restart buffyboard && sleep 1
+	journalctl -u buffyboard -n 5 -o cat --no-pager | grep 'invalid config value' | grep -qF "key \"$key\"" && {
+		sed -i "/^$key = /d" "$COLORS"
+		echo "Unknown key name: $key" >&2; exit 1
+	}
+	echo "${new:-$key: default}"; exit 0 ;;
+reset) ;;
+*) range "$1" 15 50 && range "${2:-5}" 0 30 || usage 1 >&2 ;;
+esac
+[ "$(id -u)" = 0 ] || { echo "Use: sudo dipper-tty-keyboard $*" >&2; exit 1; }
+
+if [ "$1" = reset ]; then
+	rm -f "$CONF"
+else
+	gap=${2:-$(now BUFFYBOARD_KEY_GAP)}
+	mkdir -p "${CONF%/*}"
+	printf '[Service]\nEnvironment=BUFFYBOARD_HEIGHT_PERCENT=%s\nEnvironment=BUFFYBOARD_KEY_GAP=%s\n' "$1" "${gap:-5}" > "$CONF"
+fi
+systemctl daemon-reload && systemctl restart buffyboard
+echo "height $(now BUFFYBOARD_HEIGHT_PERCENT)%, gap $(now BUFFYBOARD_KEY_GAP) px"

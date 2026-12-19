@@ -1,0 +1,8 @@
+#!/bin/sh
+# Reads the settings and starts dipper-screen
+IDLE_MINUTES=5
+[ -r /etc/dipper-screen.conf ] && . /etc/dipper-screen.conf
+case "$IDLE_MINUTES" in ''|*[!0-9]*) echo "Invalid IDLE_MINUTES, using 5"; IDLE_MINUTES=5 ;; esac
+[ -e /etc/dipper-features/screen-off.off ] && IDLE_MINUTES=0
+key=1; [ -e /etc/dipper-features/power-key.off ] && key=0
+exec /usr/libexec/dipper-screen $((IDLE_MINUTES * 60)) $key
