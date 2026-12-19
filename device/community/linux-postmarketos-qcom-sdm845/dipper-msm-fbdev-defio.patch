@@ -1,0 +1,57 @@
+From: nl001 <nl001@localhost>
+Subject: [PATCH] drm/msm: use fbdev deferred I/O for mmap
+
+msm_fbdev mapped the GEM object straight into userspace, so writes to an
+mmap()ed /dev/fb0 never generated damage. On command-mode DSI panels (Xiaomi
+Mi 8, Samsung EA8074) those writes therefore never reached the screen; only
+fbcon (which goes through the damage-aware draw ops) was visible. buffyboard's
+on-screen keyboard was invisible or flickered.
+
+Route mmap through fb_deferred_io like drm_fbdev_shmem does.
+---
+--- a/drivers/gpu/drm/msm/msm_fbdev.c	2026-12-16 20:25:23.530769481 +0200
++++ b/drivers/gpu/drm/msm/msm_fbdev.c	2026-12-16 20:25:23.542769689 +0200
+@@ -29,12 +29,17 @@
+ 				   drm_fb_helper_damage_range,
+ 				   drm_fb_helper_damage_area)
+ 
++/*
++ * Map the framebuffer through fbdev deferred I/O instead of mapping the GEM
++ * object directly, so that writes from userspace (e.g. buffyboard) generate
++ * damage and reach command-mode DSI panels, which only update on flush.
++ * The kernel mapping of the buffer is write-combined, so use the same here.
++ */
+ static int msm_fbdev_mmap(struct fb_info *info, struct vm_area_struct *vma)
+ {
+-	struct drm_fb_helper *helper = (struct drm_fb_helper *)info->par;
+-	struct drm_gem_object *bo = msm_framebuffer_bo(helper->fb, 0);
++	vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
+ 
+-	return drm_gem_prime_mmap(bo, vma);
++	return fb_deferred_io_mmap(info, vma);
+ }
+ 
+ static void msm_fbdev_fb_destroy(struct fb_info *info)
+@@ -45,6 +50,7 @@
+ 
+ 	DBG();
+ 
++	fb_deferred_io_cleanup(info);
+ 	drm_fb_helper_fini(helper);
+ 
+ 	/* this will free the backing object */
+@@ -144,6 +150,14 @@
+ 	fbi->fix.smem_start = paddr;
+ 	fbi->fix.smem_len = bo->size;
+ 
++	/* deferred I/O: track mmap writes and flush them as damage */
++	helper->fbdefio.delay = HZ / 20;
++	helper->fbdefio.deferred_io = drm_fb_helper_deferred_io;
++	fbi->fbdefio = &helper->fbdefio;
++	ret = fb_deferred_io_init(fbi);
++	if (ret)
++		goto fail;
++
+ 	DBG("par=%p, %dx%d", fbi->par, fbi->var.xres, fbi->var.yres);
+ 	DBG("allocated %dx%d fb", fb->width, fb->height);
+ 

@@ -4,7 +4,7 @@
 maintainer="Robert Eckelmann (@longnoserob) <longnoserob@nura.eco>"
 pkgname=linux-postmarketos-qcom-sdm845
 pkgver=7.1_rc1
-pkgrel=6
+pkgrel=105
 _tag="sdm845-${pkgver/_/-}-r0"
 pkgdesc="Mainline Kernel fork for SDM845 devices"
 arch="aarch64"
@@ -34,6 +34,17 @@ source="linux-$_tag.tar.gz::https://gitlab.com/sdm845-mainline/linux/-/archive/$
 	config-${pkgname#linux-}.$arch
 	libbpf-Fix-UAF-in-strset__add_str.patch
 	enable-dynamic-ftrace.patch
+	sdm845-pmi8998-usb-vbus.patch
+	sdm845-pmi8998-usb-typec.patch
+	sdm845-pmi8998-usb-pd.patch
+	ath10k-wcn3990-vht.patch
+	mac80211-sta-destroy-nowarn.patch
+	fbcon-scrollback.patch
+	dipper.patch
+	dipper-stmfts5-scan-mode.patch
+	dipper-panel.patch
+	dipper-panel-top-margin.patch
+	dipper-msm-fbdev-defio.patch
 	"
 builddir="$srcdir/linux-$_tag"
 options="
@@ -102,7 +113,18 @@ package() {
 
 sha512sums="
 94da173aaf74dd33ef8ff9015e92759481cd0da5bd8a1e52c8664fd372d48a1155655001ad2e9d26557733c71ae8bc448e4ebdf1372b8f32159907a35f0306a9  linux-sdm845-7.1-rc1-r0.tar.gz
-b4c1df69ab04f95e71702cc2742ef9cb4bc40a568ccc96040de716b1ddddec298df13bf32c9b8bf1aba33247344c3934fc51fe598a010c54bae47c7c7abc1323  config-postmarketos-qcom-sdm845.aarch64
+1cb2312953d52fb3417272db2946991387ab8ea08cb41243a7cba76863fd2208ff8d810d77553f74966696b55a6af1efacf64725d3e55fc333033d0c66055e7c  config-postmarketos-qcom-sdm845.aarch64
 e2555390d48cbbdc32a7d3f0c27599ff88f2fe3e786d1d0086caaa5b092cc3edcb6e95e2fb07034edb3793f6dc954da0662c723202eb7e2c4956c99b50919b12  libbpf-Fix-UAF-in-strset__add_str.patch
 e8b595f3e076896dc38f249c8908d58e2e6a858eaa77fe1e680f27db0e76d3d74c0b5dfebb7a4c57d546fee0b0f6eb81a38b20dfd72f985c9d02f28d79a5eceb  enable-dynamic-ftrace.patch
+bc4c10430689c98aad4b3c37bae74e6188c9627a5096cbcf285f0a26ba5de900aae745e33138de9439316207d2ed5216839ac03a880fb67bfc2be516a356c453  sdm845-pmi8998-usb-vbus.patch
+76c96bd9716968522786dcf5ce8935eb054afc48a4ddcd444cce48f1b2610590db8ed0b59fcb99e1b53c56e13617a74ccf708970b26ba83f0e2e7b2680809fab  sdm845-pmi8998-usb-typec.patch
+3b7dd985fa30a38e33a38a1c526d9721fc9d2d471137ceca60925df71a5cebdd68af8cc808731c7c2b6eb741bb5c9a8f9837273beda72bfb4afe5ca7e054bc5d  sdm845-pmi8998-usb-pd.patch
+848b320db60aeb348faf195693348187a9d04cf46194657c0017786d18d65be32e63a4bdcee49145252a6540bebc7c9630b805886d5c4dc65cfce92b2b3e238d  ath10k-wcn3990-vht.patch
+6032eee1697682c8792bb34146fc54d73a8bdbe391c3c506fb0aa6125ac360ea6503f5a6dbdcbf6621754a18f243e1b4ad8c9ba86b7de443074f41b95a947ab1  mac80211-sta-destroy-nowarn.patch
+3b708ec9e804308332ccee293409d06929ced7dc18724065847c796db10fd36fe83071034a2999ff1c1a0bbb6068bf42719d00d2154f07932922270508cb25bb  fbcon-scrollback.patch
+a3e76119b78f8fd372bd5fa5f758bdafb3da2d96abfceb73446b26d0659a942f44a477a719029941cd9dcd549b80d79abcec8f4e93b2e4b2932296358393c936  dipper.patch
+cda584c428446aa19b3593ec149ac720a30fa02b0a4d91961544d391e199090151acf7f9a9d92a0917cf703729e1c9baa4e403043a4b580bd670d03cf2c34098  dipper-stmfts5-scan-mode.patch
+15105594eb39dbf30fd321231dc2c3875e985a8f530766d8abb066f732bfcb2200ab3261d1eb4660d97d8810b22195d814246d4474927d6f45570f27e7db708a  dipper-panel.patch
+01309b27b38a5a5356a34e77410c72b393aeac053f703f73448626776bc4bea8fba3627450e290e42e2cdb23e038d9c89fa20e63591b15609bcec512107c56f6  dipper-panel-top-margin.patch
+e92f17d7e9250db9cafc0f4ed78d7a80c2ed417866075f53be1b5ad032fea932d7860dacd415ea0110b1fccd7b1e0579d4b71e9d3b3342d438fc7d0520d92777  dipper-msm-fbdev-defio.patch
 "

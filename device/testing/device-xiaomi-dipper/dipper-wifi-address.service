@@ -1,0 +1,16 @@
+[Unit]
+# ath10k finds no valid address on this phone and picks a random one at every start.
+# Use the one bootmac derives from the serial number, for every network.
+Description=Fixed Wi-Fi address
+Before=NetworkManager.service
+ConditionPathExists=!/etc/dipper-features/wifi-address.off
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/dipper-wifi-address
+ExecStop=/bin/rm -f /run/NetworkManager/conf.d/60-dipper-wifi-address.conf
+ExecStop=-/usr/bin/nmcli general reload conf
+
+[Install]
+WantedBy=multi-user.target

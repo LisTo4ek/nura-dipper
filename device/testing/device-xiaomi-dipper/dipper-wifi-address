@@ -1,0 +1,8 @@
+#!/bin/sh
+mac=$(bootmac -w -g | grep -oE '([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}' | head -n 1)
+[ -n "$mac" ] || { echo "no address from bootmac"; exit 1; }
+mkdir -p /run/NetworkManager/conf.d
+printf '[connection]\nwifi.cloned-mac-address=%s\n' "$mac" > /run/NetworkManager/conf.d/60-dipper-wifi-address.conf
+# Already running (switched on by hand): re-read the settings. At boot NetworkManager starts later.
+systemctl is-active -q NetworkManager && nmcli general reload conf
+exit 0

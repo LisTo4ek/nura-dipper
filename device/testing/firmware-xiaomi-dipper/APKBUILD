@@ -1,0 +1,32 @@
+# Local package (nl001): firmware copied from the user's own Xiaomi Mi 8 (dipper),
+# Debian 13 install, 2026-12-15. Proprietary, not redistributable — personal use only.
+pkgname=firmware-xiaomi-dipper
+pkgver=20261215
+pkgrel=0
+pkgdesc="Firmware for Xiaomi Mi 8 (from the owner's device)"
+url="https://wiki.postmarketos.org/wiki/Xiaomi_Mi_8_(SDM845)_(xiaomi-dipper,_xiaomi-equuleus,_xiaomi-ursa)"
+arch="aarch64"
+license="proprietary"
+depends="linux-firmware-qcom linux-firmware-qca"
+# Our WCN3990 files (board-2.bin etc.) are the ones proven on this phone; take them over
+# from linux-firmware-ath10k if that package is installed too.
+replaces="linux-firmware-ath10k"
+options="!archcheck !strip !check !tracedeps pmb:cross-native"
+source="firmware-xiaomi-dipper-2026-12-15.tar.gz
+	firmware-initramfs.files
+	"
+builddir="$srcdir"
+
+package() {
+	mkdir -p "$pkgdir"
+	cp -a "$srcdir"/usr "$pkgdir"/
+	find "$pkgdir" -type f -exec chmod 644 {} +
+	find "$pkgdir" -type d -exec chmod 755 {} +
+	install -Dm644 "$srcdir"/firmware-initramfs.files \
+		"$pkgdir"/usr/share/mkinitfs/files/"$pkgname".files
+}
+
+sha512sums="
+b6b0b3aa821a23b90a01c90cc06476848aaca13ff8906635817944e785b6da1324ae2b092059243ab2a0088ec201722c28751db2b02e002e66b7fc60e641c270  firmware-xiaomi-dipper-2026-12-15.tar.gz
+94e27638c73b211733975b115236f2bc4f5b62145f6f33b8b327f90879ae8e7b86d0f1372540c3292f7868b5a1409ffea3f325ae339b314931fd942c2e0f5405  firmware-initramfs.files
+"
