@@ -1,122 +1,57 @@
 # Reference: <https://postmarketos.org/devicepkg>
-# Local package (nl001). Kernel + DT: debian-dipper patches (David Heidelberg's Mi 8 DTS + fixes)
-# on linux-postmarketos-qcom-sdm845. Packaging after github.com/Mechres/xiaomi-mi8-dipper.
+# Xiaomi Mi 8 (dipper), SDM845. Kernel + device tree: linux-postmarketos-qcom-sdm845 with the
+# dipper patches (David Heidelberg's Mi 8 DTS, panel, touch and stability fixes; see docs/dipper).
+# Packaging after github.com/Mechres/xiaomi-mi8-dipper.
 pkgname=device-xiaomi-dipper
 pkgdesc="Xiaomi Mi 8"
 pkgver=1
-pkgrel=7
-url="https://postmarketos.org"
+pkgrel=8
+url="https://github.com/LisTo4ek/nura-dipper"
 license="MIT"
 arch="aarch64"
 options="!check !archcheck"
 depends="
 	firmware-xiaomi-dipper
-	linux-postmarketos-qcom-sdm845>=7.1_rc1-r104
+	linux-postmarketos-qcom-sdm845>=7.1_rc1-r105
 	mkbootimg
 	postmarketos-base
 	soc-qcom
 	soc-qcom-modem
-	tmux
 "
-makedepends="devicepkg-dev linux-headers"
+makedepends="devicepkg-dev"
 source="
 	deviceinfo
+	30-wifi-powersave-off.conf
 	90-dipper-crash.conf
 	90-dipper-no-cluster-collapse.conf
-	30-wifi-powersave-off.conf
-	10-dipper-buffyboard-after-getty.conf
-	50-dipper-buffyboard.conf
-	dipper-status
-	dipper-console
-	90-dipper-console.sh
-	dipper-console.autostart
-	dipper-console.tmux.conf
-	dipper-keyboard
-	85-dipper-prompt.sh
-	dipper-charge-limit
-	dipper-charge-limit.conf
-	dipper-charge-limit.service
-	dipper-feature
-	dipper-battery-guard
-	dipper-screen.c
-	dipper-screen-start
-	dipper-screen.conf
 	dipper-wifi-address
-	dipper-crash-log
-	dipper-usb-internet
-	90-dipper-power-key.conf
-	90-dipper-watchdog.conf
-	dipper-battery-guard.service
-	dipper-screen.service
 	dipper-wifi-address.service
-	dipper-crash-log.service
-	dipper-usb-internet.service
 "
 
 build() {
 	devicepkg_build $startdir $pkgname
-	${CC:-gcc} $CPPFLAGS $CFLAGS -Wall -Wextra $LDFLAGS -o "$srcdir"/dipper-screen "$srcdir"/dipper-screen.c
 }
 
 package() {
 	devicepkg_package $startdir $pkgname
-	install -Dm644 "$srcdir"/90-dipper-crash.conf -t "$pkgdir"/etc/sysctl.d/
-	install -Dm644 "$srcdir"/90-dipper-no-cluster-collapse.conf -t "$pkgdir"/usr/lib/tmpfiles.d/
+	# WCN3990 firmware stalls with Wi-Fi power save
 	install -Dm644 "$srcdir"/30-wifi-powersave-off.conf -t "$pkgdir"/etc/NetworkManager/conf.d/
-	install -Dm644 "$srcdir"/10-dipper-buffyboard-after-getty.conf \
-		-t "$pkgdir"/usr/lib/systemd/system/buffyboard.service.d/
-	install -Dm644 "$srcdir"/50-dipper-buffyboard.conf \
-		-t "$pkgdir"/usr/share/buffyboard/buffyboard.conf.d/
-	# status line on the phone's own screen
-	install -Dm755 "$srcdir"/dipper-status "$srcdir"/dipper-console "$srcdir"/dipper-keyboard -t "$pkgdir"/usr/bin/
-	install -Dm644 "$srcdir"/85-dipper-prompt.sh "$srcdir"/90-dipper-console.sh -t "$pkgdir"/etc/profile.d/
-	install -Dm644 "$srcdir"/dipper-console.autostart "$pkgdir"/etc/dipper-console/autostart
-	install -Dm644 "$srcdir"/dipper-console.tmux.conf "$pkgdir"/etc/dipper-console/tmux.conf
-	# switchable features: dipper-feature list. The units check the stored choice themselves.
-	install -Dm755 "$srcdir"/dipper-feature "$srcdir"/dipper-charge-limit "$srcdir"/dipper-battery-guard \
-		-t "$pkgdir"/usr/bin/
-	install -Dm755 "$srcdir"/dipper-screen "$srcdir"/dipper-screen-start "$srcdir"/dipper-wifi-address \
-		"$srcdir"/dipper-crash-log "$srcdir"/dipper-usb-internet -t "$pkgdir"/usr/libexec/
-	install -Dm644 "$srcdir"/dipper-charge-limit.conf "$srcdir"/dipper-screen.conf -t "$pkgdir"/etc/
-	install -Dm644 "$srcdir"/90-dipper-power-key.conf -t "$pkgdir"/usr/lib/systemd/logind.conf.d/
-	install -Dm644 "$srcdir"/90-dipper-watchdog.conf -t "$pkgdir"/usr/lib/systemd/system.conf.d/
+	# Hangs become a panic and a restart after 10 s instead of a frozen phone
+	install -Dm644 "$srcdir"/90-dipper-crash.conf -t "$pkgdir"/etc/sysctl.d/
+	# No deep CPU idle: RCU stalls in cpuidle otherwise (docs/dipper/stability.md)
+	install -Dm644 "$srcdir"/90-dipper-no-cluster-collapse.conf -t "$pkgdir"/usr/lib/tmpfiles.d/
+	# Fixed Wi-Fi MAC from the serial number (ath10k picks a random one at every start)
+	install -Dm755 "$srcdir"/dipper-wifi-address -t "$pkgdir"/usr/libexec/
+	install -Dm644 "$srcdir"/dipper-wifi-address.service -t "$pkgdir"/usr/lib/systemd/system/
 	mkdir -p "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants
-	for _u in charge-limit battery-guard screen wifi-address crash-log usb-internet; do
-		install -Dm644 "$srcdir"/dipper-$_u.service -t "$pkgdir"/usr/lib/systemd/system/
-		ln -s ../dipper-$_u.service "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/
-	done
+	ln -s ../dipper-wifi-address.service "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/
 }
 
 sha512sums="
-56b7e661776f75408805a2937bc35140981253fed6de9b8675fc48a700b418a71b1e974f15695b6c9a97479374d430d86a35e06a23f66c919529d5096aa8393e  deviceinfo
-21ff0401ccbf544de891540c5fded6ac1690815283da14f73319d24b0f273725a1d915145b9a180f2f57d828f6bc6d6fa52413eea16373a30d2556447df0eca7  90-dipper-crash.conf
-997dce9caee2c0908977891466633b0ed914e63a54e115865a9db28e7f4788b0fd36992184de0b46801d6c92c3bb0ed6a11fa779e8fd9285a719615d270128a9  90-dipper-no-cluster-collapse.conf
+016d8014c25a009a4454f2be24fb08d6bf46c8977eaaea0d18d813914da2351b5bd872e09bd440c347d6a873b930d10c48284c84088dbe7311ca4f2ed055634a  deviceinfo
 e7cdcccbfa00bbf1adcdfcc12fdcf6f3ebbc6e7121a32ee4ea4b1dbfab73cd13fe50f7f123fd88a0f44009f7bd7cd3cc91b079200b90206a63f0574b9ce5c3d1  30-wifi-powersave-off.conf
-20a300d40da1326f5a61b51a75cc250e6a1a9d533daf3e1ba61f81dde107275cde1c0fc40afbc35ebc8e8bdf9b83bc2f305296307facc1d1d21669445460f68c  10-dipper-buffyboard-after-getty.conf
-83c1261e080e3cf64b4485796d3468c16c896fc6140be35bf495bceaa732fc670747029ba0c1ba27cebd3fbbc1c968dace044366ab855cfa110ffec194c9b19b  50-dipper-buffyboard.conf
-5b7e90a42568a9235655da8285e1d307519264442cbeaf7f09923fa2a4e2bdf3d438eae3dff9625148bd4cf273723c6465fc4daf37697052adb422007f18a393  dipper-status
-3478f3643945d7b39e60f322b1813e1550b2502356ef2fdf07a7effdb2699ef8c3909de44ccca436b22057234f8c617483e7360448a8635ad379a71b40586952  dipper-console
-278cb5ffc31df5f0f50592ce80af718f6e76d10ae5efa32919e3c23d27ce4c108de88d70bd86564a1353855a8172c10c6b6dffad4bba4a64ebfd92dcb3daad7d  90-dipper-console.sh
-def7c6b6659e6e1a49394e8956d171642417f816a0aecb82cfef846c5daec7a4e2f2ffc9ae0ca1fd201c18e14c633d81f26061537a07228d40073c36da31338c  dipper-console.autostart
-f9921c521b8fcd431ac99271fa06eb072f69f69eb392392a248e35902585151bf0cef816591cea12335650bef28343475191aa46b28e0bb41d7b8326d7fbd567  dipper-console.tmux.conf
-53ba8b660630a44ffde5f05af4c90a57816db53944342c91834afcceb0de6f7030858af7848fc4a915cab1dbf5cf09767784fc8ff26e517b96ccdead387b1de9  dipper-keyboard
-4f30b87ce4a6aad43c6c97a948b5f5ba2e48007008cd87820a48a3a20eefaa9e3d1d9246fc122663402bfb715ebee05434a735487158f7a668aa04d56183f678  85-dipper-prompt.sh
-4da8e41ece45c0c51c52ef258fcb6f9e8a8afac784eb9e807cd209c944fb1d5f90ddb036e57dae063f41c5d1982f8876574ba4db3ee6a9db08daeda0b8dfb802  dipper-charge-limit
-c27c3c8ce8a6f4170cca274bed4753b2e64c99402fe8e19f11a2794867baa0f51d9f1131180794429dc3a08ae83508825c7df1f1fbdbe494fa780d3e17f94d28  dipper-charge-limit.conf
-5b9d5705215b9396873db129173feebd9331e9c8453f8f293f061a19373f2fdec8c584cf2f30b7f9840b7a7f327cf91aa3363b99abc54818e7fd95f892706e67  dipper-charge-limit.service
-19a1f66f4e1d922339430e72434be4eddbf7f61a10ef3213de7190f10bc27a7d7a57d9e70c1adfc7021a4e00931b403272cedc4e20c432ad82f96b7d4f1d0ef7  dipper-feature
-36ce3272f542802db71ef2f1963bd9cbe445bc294cf347914ce882c92450ceef6380a7446903735c7f1c019a8fcdbf49ecc217b48b47b98b8d23183eb247b44e  dipper-battery-guard
-e3694630b8e52e2a769d2fcc50d0c186a6dcd6637be2054b4d9b72816eae213ec04be333f69548a4dfa43d98391285682e3f049d6bfb1e3218bc15c74fa1164a  dipper-screen.c
-4395ee5df2072bd5fb2d1a5aef31fda07653d8a4145852a7221d17d77ea82a769123c060ea52e12713c7a96d632eb170fbb57cefde5bfce3deccfc04bce5d033  dipper-screen-start
-3e06e089ea7ba40590d679a496e9e3d83318b85d10c5bef16f4322072c15da57fd3422d9c58e34f043d2866305046b58944b121d6c620e32d138a1848cf1f8a9  dipper-screen.conf
+21ff0401ccbf544de891540c5fded6ac1690815283da14f73319d24b0f273725a1d915145b9a180f2f57d828f6bc6d6fa52413eea16373a30d2556447df0eca7  90-dipper-crash.conf
+7d2d8c9f014deb48a42bd0d0ebe671f1b49a8668603d9b29fd48a10ade1a9c9103d7f0919f5014d3cb0365dd23bc3793df0ba7b8a159d01351ac615472b4d6d5  90-dipper-no-cluster-collapse.conf
 d59ae7a2ac4a53ae5d8715d4eac40ad03c66e3721d9490917757874afdfe8cab1d35bc64f8188589351df1560eff8c250605afe51fbba9da70892dfbc0f43ccc  dipper-wifi-address
-eede01fc698af1feb7fb2c5913a592efd7a01f6d886a3003019daed2e10a3c1fd67cd4b4c38d4183126e4e2528562f1848e43593e28116fd7766ac5f978f76e0  dipper-crash-log
-74512adbaff17f4d6dc85d53380338515c03d6a60f6761c38c82f95b3031e5a86fc5e8f352df6bea5cad6849e27dd67d384e80afa7b04790db93b0040b88b034  dipper-usb-internet
-5b655bcb44ce45308524739aa2616a7bef2a053ed527a0d95498724a0b7b2fa439f9b165d9637ea229e0e4a547a48f17038e2420590fcfd53d35f960c53484f8  90-dipper-power-key.conf
-9ca2d368feacfa310f142421004c7dd4682216fbe2ec5c34af1a6c8f75a1e533ee6228c3dc843500d32b8aac19cc39ef09512fb0bf83f8f3b8c8c39b468f31ca  90-dipper-watchdog.conf
-850b9eeeaf9c0ad55f5072b7769f2a808576a4ad7fbf112afd6ebb108b5b75d49a928e0fbe42125b39b6cec4ea84dc5014910707f36d49f1c408f132dbd045ab  dipper-battery-guard.service
-6ae8ff70c152b5d873b06ebfc3a12c452a3a7f28e32aa9eca3b7af3be562982bce985d5d698b08ff892c3124b3d092dac17a5965d8747934a93203b99ff7b6cb  dipper-screen.service
-068a1789e19dd1146e53da5d2edc820ab1161a25b0dc5e1fd0f6db9786a2532d4966ee3deabd479bad7ab417b16f5710da1d3b6f123a0020e35bb6b93fe766e6  dipper-wifi-address.service
-05efa7a5bbba5b58c26f5a40b1ac6566d1171adce99e1810b2a766c6ad0f565bcacaefdf2c9f00640f63c95a159933822fe7de5ac90ed1633fc910f5cd1355b1  dipper-crash-log.service
-5034dd26a0f4058e0bb163593ad5d86fc2ae1eb4d2729d8c320b3b10894b6fddfc2a04014350b906c4e3efd84712ef7637abbe83d6ba4bef3b4cbc1ea26f0761  dipper-usb-internet.service
+1e02834f8517ad0f4f926edb1df32b6534a789cc63a309787f4fa5ada4f6a86778085a36a1a627adc1c00c40798b8d3833a90589a4dcfd0e5cb60bb3031388ca  dipper-wifi-address.service
 "

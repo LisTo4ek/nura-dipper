@@ -3,6 +3,7 @@
 # Use the one bootmac derives from the serial number, for every network.
 Description=Fixed Wi-Fi address
 Before=NetworkManager.service
+# Turn off: sudo touch /etc/dipper-features/wifi-address.off (or dipper-feature wifi-address off)
 ConditionPathExists=!/etc/dipper-features/wifi-address.off
 
 [Service]
