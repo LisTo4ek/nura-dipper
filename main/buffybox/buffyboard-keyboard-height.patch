@@ -1,0 +1,64 @@
+From: nl001 <nl001@localhost>
+Subject: [PATCH] buffyboard: adjustable keyboard height and key gap
+
+BUFFYBOARD_HEIGHT_PERCENT (portrait, default 28) and BUFFYBOARD_KEY_GAP
+(pixels, default 5) in the environment.
+---
+--- a/buffyboard/main.c	2026-09-06 12:23:26.000000000 +0300
++++ b/buffyboard/main.c	2026-12-17 01:40:29.133701320 +0200
+@@ -44,6 +44,11 @@
+  */
+ 
+ /**
++ * Read an integer setting from the environment.
++ */
++static int env_int(const char *name, int fallback, int min, int max);
++
++/**
+  * Callback for buttons on a stylus.
+  */
+ static void tablet_tool_button_cb();
+@@ -164,6 +169,20 @@
+     }
+ }
+ 
++static int env_int(const char *name, int fallback, int min, int max) {
++    const char *value = getenv(name);
++    if (!value || !*value)
++        return fallback;
++
++    char *end;
++    long number = strtol(value, &end, 10);
++    if (*end || number < min || number > max) {
++        bbx_log(BBX_LOG_LEVEL_WARNING, "Ignoring invalid %s=%s", name, value);
++        return fallback;
++    }
++    return (int) number;
++}
++
+ static void on_new_terminal() {
+     if (!redraw_requested && conf_opts.quirks.ignore_unused_terminals) {
+         lseek(fd_active, 0, SEEK_SET);
+@@ -247,7 +266,9 @@
+ 
+     const int32_t hor_res = lv_display_get_horizontal_resolution(disp);
+     const int32_t ver_res = lv_display_get_vertical_resolution(disp);
+-    const int32_t keyboard_height = ver_res > hor_res ? ver_res / 3 : ver_res / 2;
++    /* nl001: keyboard height in portrait is adjustable, in percent of the screen */
++    const int32_t keyboard_height = ver_res > hor_res ?
++        ver_res * env_int("BUFFYBOARD_HEIGHT_PERCENT", 28, 10, 60) / 100 : ver_res / 2;
+     const int32_t tty_height = ver_res - keyboard_height;
+ 
+     switch (cli_opts.rotation) {
+@@ -284,6 +305,11 @@
+     lv_obj_set_size(keyboard, LV_HOR_RES, LV_VER_RES);
+     bbx_theme_prepare_keyboard(keyboard);
+ 
++    /* nl001: the theme's gaps scale with the DPI and get huge on phones; use pixels */
++    const int32_t key_gap = env_int("BUFFYBOARD_KEY_GAP", 5, 0, 60);
++    lv_obj_set_style_pad_gap(keyboard, key_gap, LV_PART_MAIN);
++    lv_obj_set_style_pad_all(keyboard, key_gap, LV_PART_MAIN);
++
+     /* Apply default keyboard layout */
+     sq2lv_switch_layout(keyboard, SQ2LV_LAYOUT_TERMINAL_US);
+ 

@@ -1,0 +1,306 @@
+From: nl001 <nl001@localhost>
+Subject: [PATCH] buffyboard: configurable key colors and shape
+
+[colors] section in buffyboard.conf; BUFFYBOARD_KEY_RADIUS and BUFFYBOARD_KEY_BORDER
+in the environment.
+---
+diff --color -ruN -x lvgl -x '*.orig' a/buffyboard/config.c b/buffyboard/config.c
+--- a/buffyboard/config.c	2026-09-06 12:23:26.000000000 +0300
++++ b/buffyboard/config.c	2026-12-17 02:11:16.699155416 +0200
+@@ -5,6 +5,7 @@
+ 
+ 
+ #include "config.h"
++#include "key_colors.h"
+ 
+ #include "../shared/config.h"
+ #include "../shared/log.h"
+@@ -58,6 +59,10 @@
+                 return 1;
+             }
+         }
++    } else if (strcmp(section, "colors") == 0) {
++        if (bb_key_colors_add(key, value)) {
++            return 1;
++        }
+     } else if (strcmp(section, "input") == 0) {
+         if (strcmp(key, "pointer") == 0) {
+             if (bbx_config_parse_bool(value, &(opts->input.pointer))) {
+diff --color -ruN -x lvgl -x '*.orig' a/buffyboard/key_colors.c b/buffyboard/key_colors.c
+--- a/buffyboard/key_colors.c	1970-01-01 03:00:00.000000000 +0300
++++ b/buffyboard/key_colors.c	2026-12-17 02:12:27.456164986 +0200
+@@ -0,0 +1,191 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#include "key_colors.h"
++
++#include "../shared/log.h"
++#include "../squeek2lvgl/sq2lv.h"
++
++#include <ctype.h>
++#include <stdio.h>
++#include <string.h>
++#include <strings.h>
++
++#define MAX_RULES 160
++#define NAME_LEN 16
++
++typedef struct {
++    char name[NAME_LEN];
++    bb_key_colors colors;
++} rule;
++
++static rule rules[MAX_RULES];
++static int num_rules = 0;
++
++/* Keys whose label is a symbol or can't be used as a name in a config file */
++static const struct { const char *label; const char *name; } names[] = {
++    { LV_SYMBOL_OK, "enter" }, { LV_SYMBOL_BACKSPACE, "backspace" }, { "\xef\x8d\x9b", "shift" }, { " ", "space" },
++    { LV_SYMBOL_UP, "up" }, { LV_SYMBOL_DOWN, "down" }, { LV_SYMBOL_LEFT, "left" }, { LV_SYMBOL_RIGHT, "right" },
++    { "123", "page" }, { "ABC", "page" }, { ">_", "page" }, { "\xcf\x84=\\", "page" },
++    { "~", "tilde" }, { "`", "grave" }, { "-", "minus" }, { "=", "equal" }, { "[", "leftbracket" },
++    { "]", "rightbracket" }, { "\\", "backslash" }, { ";", "semicolon" }, { "'", "apostrophe" }, { ",", "comma" },
++    { ".", "dot" }, { "/", "slash" }, { "_", "underscore" }, { "+", "plus" }, { "{", "leftbrace" },
++    { "}", "rightbrace" }, { "|", "pipe" }, { ":", "colon" }, { "\"", "quote" }, { "<", "less" }, { ">", "greater" },
++    { "?", "question" }, { "!", "exclamation" }, { "@", "at" }, { "#", "hash" }, { "$", "dollar" }, { "%", "percent" },
++    { "^", "caret" }, { "&", "ampersand" }, { "*", "asterisk" }, { "(", "leftparen" }, { ")", "rightparen" },
++};
++
++/* "background": the keyboard behind the keys; "pressed", "active": a touched key, a switched-on modifier */
++static const char *groups[] = { "all", "letters", "numbers", "symbols", "fkeys", "control", "background", "pressed", "active" };
++static const char *words[] = { "ctrl", "alt", "tab", "esc", "pgup", "pgdn", "home", "end", "pause", "insert", "del", "menu", "break" };
++
++#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
++
++static bool is_fkey(const char *s) {
++    int number, used = 0;
++    return (s[0] == 'F' || s[0] == 'f') && isdigit((unsigned char) s[1])
++        && sscanf(s + 1, "%2d%n", &number, &used) == 1 && s[1 + used] == 0 && number >= 1 && number <= 12;
++}
++
++static bool is_known(const char *name) {
++    if (name[0] && !name[1] && isalnum((unsigned char) name[0]))
++        return true;
++    if (is_fkey(name))
++        return true;
++    for (size_t i = 0; i < COUNT(groups); i++)
++        if (strcasecmp(name, groups[i]) == 0)
++            return true;
++    for (size_t i = 0; i < COUNT(words); i++)
++        if (strcasecmp(name, words[i]) == 0)
++            return true;
++    for (size_t i = 0; i < COUNT(names); i++)
++        if (strcasecmp(name, names[i].name) == 0)
++            return true;
++    return false;
++}
++
++static const char *name_of(const char *label) {
++    for (size_t i = 0; i < COUNT(names); i++)
++        if (strcmp(label, names[i].label) == 0)
++            return names[i].name;
++    return label;
++}
++
++static const char *group_of(const char *label) {
++    if (label[0] && !label[1] && isalpha((unsigned char) label[0]))
++        return "letters";
++    if (label[0] && !label[1] && isdigit((unsigned char) label[0]))
++        return "numbers";
++    if (is_fkey(label))
++        return "fkeys";
++    if (label[0] && !label[1] && label[0] != ' ')
++        return "symbols";
++    const char *name = name_of(label);
++    if (name != label)
++        return "control";
++    for (size_t i = 0; i < COUNT(words); i++)
++        if (strcasecmp(label, words[i]) == 0)
++            return "control";
++    return "symbols"; /* currency signs, Greek letters, ... */
++}
++
++static bool parse_color(const char *s, int32_t *color) {
++    if (strcmp(s, "-") == 0)
++        return true;
++    if (s[0] == '#')
++        s++;
++    if (strlen(s) != 6 || strspn(s, "0123456789abcdefABCDEF") != 6)
++        return false;
++    unsigned int value;
++    if (sscanf(s, "%x", &value) != 1)
++        return false;
++    *color = (int32_t) value;
++    return true;
++}
++
++bool bb_key_colors_add(const char *name, const char *value) {
++    if (strlen(name) >= NAME_LEN || !is_known(name) || num_rules >= MAX_RULES)
++        return false;
++
++    char part[3][16], rest[2];
++    int n = sscanf(value, "%15s %15s %15s %1s", part[0], part[1], part[2], rest);
++    if (n < 1 || n > 3)
++        return false;
++
++    rule r = { .colors = { BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET } };
++    int32_t *fields[3] = { &r.colors.background, &r.colors.text, &r.colors.border };
++    for (int i = 0; i < n; i++)
++        if (!parse_color(part[i], fields[i]))
++            return false;
++
++    strcpy(r.name, name);
++    rules[num_rules++] = r;
++    return true;
++}
++
++static void merge(bb_key_colors *colors, const char *name) {
++    for (int i = 0; i < num_rules; i++) {
++        if (strcasecmp(rules[i].name, name) != 0)
++            continue;
++        if (rules[i].colors.background != BB_KEY_COLOR_UNSET)
++            colors->background = rules[i].colors.background;
++        if (rules[i].colors.text != BB_KEY_COLOR_UNSET)
++            colors->text = rules[i].colors.text;
++        if (rules[i].colors.border != BB_KEY_COLOR_UNSET)
++            colors->border = rules[i].colors.border;
++    }
++}
++
++bb_key_colors bb_key_colors_get(const char *label) {
++    bb_key_colors colors = { BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET };
++    merge(&colors, "all");
++    merge(&colors, group_of(label));
++    merge(&colors, name_of(label));
++    return colors;
++}
++
++static void draw_cb(lv_event_t *event) {
++    lv_obj_t *obj = lv_event_get_target(event);
++    lv_draw_task_t *task = lv_event_get_draw_task(event);
++    lv_draw_dsc_base_t *base = lv_draw_task_get_draw_dsc(task);
++
++    if (base->part != LV_PART_ITEMS)
++        return;
++
++    const char *label = lv_buttonmatrix_get_button_text(obj, base->id1);
++    if (!label)
++        return;
++
++    bb_key_colors colors = { BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET };
++    /* The bits of an active modifier are a subset of those of an inactive one */
++    bool active = lv_buttonmatrix_has_button_ctrl(obj, base->id1, SQ2LV_CTRL_MOD_ACTIVE)
++        && !lv_buttonmatrix_has_button_ctrl(obj, base->id1, SQ2LV_CTRL_MOD_INACTIVE);
++    if (lv_buttonmatrix_get_selected_button(obj) == base->id1 && lv_obj_has_state(obj, LV_STATE_PRESSED))
++        merge(&colors, "pressed");
++    else if (active)
++        merge(&colors, "active");
++    else
++        colors = bb_key_colors_get(label);
++
++    lv_draw_fill_dsc_t *fill = lv_draw_task_get_fill_dsc(task);
++    if (fill && colors.background != BB_KEY_COLOR_UNSET)
++        fill->color = lv_color_hex(colors.background);
++
++    lv_draw_label_dsc_t *text = lv_draw_task_get_label_dsc(task);
++    if (text && colors.text != BB_KEY_COLOR_UNSET)
++        text->color = lv_color_hex(colors.text);
++
++    lv_draw_border_dsc_t *border = lv_draw_task_get_border_dsc(task);
++    if (border && colors.border != BB_KEY_COLOR_UNSET)
++        border->color = lv_color_hex(colors.border);
++}
++
++void bb_key_colors_apply(lv_obj_t *keyboard) {
++    bb_key_colors background = { BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET, BB_KEY_COLOR_UNSET };
++    merge(&background, "background");
++    if (background.background != BB_KEY_COLOR_UNSET)
++        lv_obj_set_style_bg_color(keyboard, lv_color_hex(background.background), LV_PART_MAIN);
++    if (background.border != BB_KEY_COLOR_UNSET)
++        lv_obj_set_style_border_color(keyboard, lv_color_hex(background.border), LV_PART_MAIN);
++
++    if (num_rules > 0)
++        lv_obj_add_event_cb(keyboard, draw_cb, LV_EVENT_DRAW_TASK_ADDED, NULL);
++}
+diff --color -ruN -x lvgl -x '*.orig' a/buffyboard/key_colors.h b/buffyboard/key_colors.h
+--- a/buffyboard/key_colors.h	1970-01-01 03:00:00.000000000 +0300
++++ b/buffyboard/key_colors.h	2026-12-17 02:12:27.456362274 +0200
+@@ -0,0 +1,41 @@
++/* SPDX-License-Identifier: GPL-3.0-or-later */
++#ifndef BB_KEY_COLORS_H
++#define BB_KEY_COLORS_H
++
++#include "lvgl/lvgl.h"
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#define BB_KEY_COLOR_UNSET (-1)
++
++/* Colors of one key, 0xRRGGBB or BB_KEY_COLOR_UNSET */
++typedef struct {
++    int32_t background;
++    int32_t text;
++    int32_t border;
++} bb_key_colors;
++
++/**
++ * Add one entry of the [colors] config section.
++ *
++ * @param name key ("enter", "a", "f1", "tilde", ...) or group ("all", "letters", "numbers", "symbols", "fkeys", "control"),
++ *             or "background", "pressed", "active"
++ * @param value "background [text [border]]", each RRGGBB, #RRGGBB or "-" to keep the theme's color
++ * @return true if the entry is valid
++ */
++bool bb_key_colors_add(const char *name, const char *value);
++
++/**
++ * Look up the colors for a key: the key itself wins over its group, the group over "all".
++ *
++ * @param label text on the key
++ */
++bb_key_colors bb_key_colors_get(const char *label);
++
++/**
++ * Apply the configured colors to a keyboard. Call after bbx_theme_prepare_keyboard.
++ */
++void bb_key_colors_apply(lv_obj_t *keyboard);
++
++#endif /* BB_KEY_COLORS_H */
+diff --color -ruN -x lvgl -x '*.orig' a/buffyboard/main.c b/buffyboard/main.c
+--- a/buffyboard/main.c	2026-12-17 02:11:16.660030309 +0200
++++ b/buffyboard/main.c	2026-12-17 02:12:27.456652969 +0200
+@@ -6,6 +6,7 @@
+ #include "buffyboard.h"
+ #include "command_line.h"
+ #include "config.h"
++#include "key_colors.h"
+ #include "sq2lv_layouts.h"
+ #include "terminal.h"
+ #include "uinput_device.h"
+@@ -367,6 +368,15 @@
+     lv_obj_set_pos(keyboard, 0, 0);
+     lv_obj_set_size(keyboard, LV_HOR_RES, LV_VER_RES);
+     bbx_theme_prepare_keyboard(keyboard);
++    bb_key_colors_apply(keyboard);
++
++    /* nl001: key shape in pixels; -1 keeps the theme's */
++    const int key_radius = env_int("BUFFYBOARD_KEY_RADIUS", -1, 0, 100);
++    if (key_radius >= 0)
++        lv_obj_set_style_radius(keyboard, key_radius, LV_PART_ITEMS);
++    const int key_border = env_int("BUFFYBOARD_KEY_BORDER", -1, 0, 20);
++    if (key_border >= 0)
++        lv_obj_set_style_border_width(keyboard, key_border, LV_PART_ITEMS);
+ 
+     /* nl001: the theme's gaps scale with the DPI and get huge on phones; use pixels */
+     const int32_t key_gap = env_int("BUFFYBOARD_KEY_GAP", 5, 0, 60);
+diff --color -ruN -x lvgl -x '*.orig' a/buffyboard/meson.build b/buffyboard/meson.build
+--- a/buffyboard/meson.build	2026-09-06 12:23:26.000000000 +0300
++++ b/buffyboard/meson.build	2026-12-17 02:12:27.456493412 +0200
+@@ -4,6 +4,7 @@
+ buffyboard_sources = files(
+     'command_line.c',
+     'config.c',
++    'key_colors.c',
+     'main.c',
+     'sq2lv_layouts.c',
+     'terminal.c',

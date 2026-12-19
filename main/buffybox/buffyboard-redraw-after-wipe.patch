@@ -1,0 +1,110 @@
+From: nl001 <nl001@localhost>
+Subject: [PATCH] buffyboard: redraw the keyboard after fbcon wiped it
+
+fbcon clears the margin below the last text row on getty restart, logout and
+unblank. Check one row twice a second and redraw when it is black.
+---
+--- a/buffyboard/main.c	2026-12-17 01:40:29.133701320 +0200
++++ b/buffyboard/main.c	2026-12-17 01:44:07.295103287 +0200
+@@ -19,7 +19,10 @@
+ #include "../shared/themes.h"
+ #include "../squeek2lvgl/sq2lv.h"
+ 
++#include <linux/fb.h>
+ #include <sys/epoll.h>
++#include <sys/ioctl.h>
++#include <sys/mman.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <signal.h>
+@@ -38,12 +41,33 @@
+ static int fd_active;
+ static lv_obj_t *keyboard = NULL;
+ static sig_atomic_t redraw_requested = false;
++static const volatile uint32_t *wipe_probe = NULL; /* one framebuffer row inside the keyboard */
++static size_t wipe_probe_len = 0;
+ 
+ /**
+  * Static prototypes
+  */
+ 
+ /**
++ * Adapt to a new terminal: shrink it and redraw the keyboard.
++ */
++static void on_new_terminal();
++
++/**
++ * Watch one framebuffer row inside the keyboard. fbcon blanks the area below the
++ * text (getty restart, logout, unblank) without telling anybody.
++ *
++ * @param row framebuffer row to watch
++ * @param hor_res number of pixels in the row
++ */
++static void wipe_probe_init(int32_t row, int32_t hor_res);
++
++/**
++ * Redraw the keyboard if the watched row has turned black.
++ */
++static void wipe_probe_timer_cb(lv_timer_t *timer);
++
++/**
+  * Read an integer setting from the environment.
+  */
+ static int env_int(const char *name, int fallback, int min, int max);
+@@ -183,6 +207,45 @@
+     return (int) number;
+ }
+ 
++static void wipe_probe_init(int32_t row, int32_t hor_res) {
++    struct fb_fix_screeninfo fix;
++    struct fb_var_screeninfo var;
++
++    int fd = open("/dev/fb0", O_RDONLY|O_CLOEXEC);
++    if (fd < 0)
++        return;
++
++    if (ioctl(fd, FBIOGET_FSCREENINFO, &fix) == 0 && ioctl(fd, FBIOGET_VSCREENINFO, &var) == 0
++            && var.bits_per_pixel == 32) {
++        size_t start = (size_t) row * fix.line_length;
++        if (start + fix.line_length <= fix.smem_len) {
++            void *map = mmap(NULL, fix.smem_len, PROT_READ, MAP_SHARED, fd, 0);
++            if (map != MAP_FAILED) {
++                wipe_probe = (const volatile uint32_t *) ((const char *) map + start);
++                wipe_probe_len = hor_res;
++                lv_timer_create(wipe_probe_timer_cb, 500, NULL);
++            }
++        }
++    }
++    close(fd);
++
++    if (!wipe_probe)
++        bbx_log(BBX_LOG_LEVEL_WARNING, "Can't watch the framebuffer, keyboard won't be restored after a wipe");
++}
++
++static void wipe_probe_timer_cb(lv_timer_t *timer) {
++    LV_UNUSED(timer);
++
++    for (size_t i = 0; i < wipe_probe_len; i += 16) {
++        if (wipe_probe[i] & 0xffffff)
++            return;
++    }
++
++    /* Same as a terminal switch: shrink the console again and redraw. */
++    redraw_requested = true;
++    on_new_terminal();
++}
++
+ static void on_new_terminal() {
+     if (!redraw_requested && conf_opts.quirks.ignore_unused_terminals) {
+         lseek(fd_active, 0, SEEK_SET);
+@@ -310,6 +373,10 @@
+     lv_obj_set_style_pad_gap(keyboard, key_gap, LV_PART_MAIN);
+     lv_obj_set_style_pad_all(keyboard, key_gap, LV_PART_MAIN);
+ 
++    /* nl001: restore the keyboard when fbcon wipes it (unrotated displays only) */
++    if (cli_opts.rotation == LV_DISPLAY_ROTATION_0)
++        wipe_probe_init(tty_height + 2, hor_res);
++
+     /* Apply default keyboard layout */
+     sq2lv_switch_layout(keyboard, SQ2LV_LAYOUT_TERMINAL_US);
+ 
