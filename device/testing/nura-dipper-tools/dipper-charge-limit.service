@@ -1,0 +1,13 @@
+[Unit]
+Description=Battery charge limit on USB power
+ConditionPathExists=!/etc/dipper-features/charge-limit.off
+
+[Service]
+ExecStart=/usr/bin/dipper-charge-limit
+# Charging must never stay paused without the limiter
+ExecStopPost=-/bin/sh -c "echo Charging > /sys/class/power_supply/pmi8998-charger/status"
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

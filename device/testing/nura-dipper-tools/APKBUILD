@@ -1,0 +1,59 @@
+# Helpers for a Xiaomi Mi 8 that runs as a plugged-in server: charge limit, clean shutdown on low battery,
+# freeze restart, kernel log to the PC, internet from the PC over USB. Switch them with dipper-feature.
+pkgname=nura-dipper-tools
+pkgver=1
+pkgrel=0
+pkgdesc="Xiaomi Mi 8 server helpers: charge limit, battery guard, watchdog, USB internet, dipper-feature"
+url="https://github.com/LisTo4ek/nura-dipper"
+license="MIT"
+arch="noarch"
+options="!check"
+depends="device-xiaomi-dipper iproute2 networkmanager-cli"
+# These files were part of device-xiaomi-dipper up to 1-r7
+replaces="device-xiaomi-dipper"
+source="
+	dipper-feature
+	dipper-charge-limit
+	dipper-charge-limit.conf
+	dipper-charge-limit.service
+	dipper-battery-guard
+	dipper-battery-guard.service
+	dipper-crash-log
+	dipper-crash-log.service
+	dipper-usb-internet
+	dipper-usb-internet.service
+	90-dipper-power-key.conf
+	90-dipper-watchdog.conf
+"
+
+package() {
+	install -Dm755 "$srcdir"/dipper-feature "$srcdir"/dipper-charge-limit "$srcdir"/dipper-battery-guard \
+		-t "$pkgdir"/usr/bin/
+	install -Dm755 "$srcdir"/dipper-crash-log "$srcdir"/dipper-usb-internet -t "$pkgdir"/usr/libexec/
+	install -Dm644 "$srcdir"/dipper-charge-limit.conf -t "$pkgdir"/etc/
+	# The power key is for the screen, a short press must not shut the server down
+	install -Dm644 "$srcdir"/90-dipper-power-key.conf -t "$pkgdir"/usr/lib/systemd/logind.conf.d/
+	# Hardware watchdog: restart when systemd hangs for 30 s (dipper-feature freeze-restart off)
+	install -Dm644 "$srcdir"/90-dipper-watchdog.conf -t "$pkgdir"/usr/lib/systemd/system.conf.d/
+	mkdir -p "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants
+	# Each unit checks the stored dipper-feature choice itself
+	for _u in charge-limit battery-guard crash-log usb-internet; do
+		install -Dm644 "$srcdir"/dipper-$_u.service -t "$pkgdir"/usr/lib/systemd/system/
+		ln -s ../dipper-$_u.service "$pkgdir"/usr/lib/systemd/system/multi-user.target.wants/
+	done
+}
+
+sha512sums="
+19a1f66f4e1d922339430e72434be4eddbf7f61a10ef3213de7190f10bc27a7d7a57d9e70c1adfc7021a4e00931b403272cedc4e20c432ad82f96b7d4f1d0ef7  dipper-feature
+4da8e41ece45c0c51c52ef258fcb6f9e8a8afac784eb9e807cd209c944fb1d5f90ddb036e57dae063f41c5d1982f8876574ba4db3ee6a9db08daeda0b8dfb802  dipper-charge-limit
+c27c3c8ce8a6f4170cca274bed4753b2e64c99402fe8e19f11a2794867baa0f51d9f1131180794429dc3a08ae83508825c7df1f1fbdbe494fa780d3e17f94d28  dipper-charge-limit.conf
+5b9d5705215b9396873db129173feebd9331e9c8453f8f293f061a19373f2fdec8c584cf2f30b7f9840b7a7f327cf91aa3363b99abc54818e7fd95f892706e67  dipper-charge-limit.service
+36ce3272f542802db71ef2f1963bd9cbe445bc294cf347914ce882c92450ceef6380a7446903735c7f1c019a8fcdbf49ecc217b48b47b98b8d23183eb247b44e  dipper-battery-guard
+850b9eeeaf9c0ad55f5072b7769f2a808576a4ad7fbf112afd6ebb108b5b75d49a928e0fbe42125b39b6cec4ea84dc5014910707f36d49f1c408f132dbd045ab  dipper-battery-guard.service
+eede01fc698af1feb7fb2c5913a592efd7a01f6d886a3003019daed2e10a3c1fd67cd4b4c38d4183126e4e2528562f1848e43593e28116fd7766ac5f978f76e0  dipper-crash-log
+05efa7a5bbba5b58c26f5a40b1ac6566d1171adce99e1810b2a766c6ad0f565bcacaefdf2c9f00640f63c95a159933822fe7de5ac90ed1633fc910f5cd1355b1  dipper-crash-log.service
+74512adbaff17f4d6dc85d53380338515c03d6a60f6761c38c82f95b3031e5a86fc5e8f352df6bea5cad6849e27dd67d384e80afa7b04790db93b0040b88b034  dipper-usb-internet
+5034dd26a0f4058e0bb163593ad5d86fc2ae1eb4d2729d8c320b3b10894b6fddfc2a04014350b906c4e3efd84712ef7637abbe83d6ba4bef3b4cbc1ea26f0761  dipper-usb-internet.service
+5b655bcb44ce45308524739aa2616a7bef2a053ed527a0d95498724a0b7b2fa439f9b165d9637ea229e0e4a547a48f17038e2420590fcfd53d35f960c53484f8  90-dipper-power-key.conf
+9ca2d368feacfa310f142421004c7dd4682216fbe2ec5c34af1a6c8f75a1e533ee6228c3dc843500d32b8aac19cc39ef09512fb0bf83f8f3b8c8c39b468f31ca  90-dipper-watchdog.conf
+"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Kernel messages to the PC over USB
+After=network.target
+ConditionPathExists=/etc/dipper-features/crash-log.on
+
+[Service]
+ExecStart=/usr/libexec/dipper-crash-log
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Clean shutdown on an empty battery
+ConditionPathExists=!/etc/dipper-features/low-battery.off
+
+[Service]
+ExecStart=/usr/bin/dipper-battery-guard
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

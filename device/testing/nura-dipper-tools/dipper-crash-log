@@ -1,0 +1,24 @@
+#!/bin/sh
+# Send kernel messages to the PC on the USB cable with netconsole; works during a crash too.
+# Receive on the PC:  nc -klu 6666
+T=/sys/kernel/config/netconsole/dipper
+PC=172.16.42.2
+PORT=6666
+stop() { if [ -d $T ]; then echo 0 > $T/enabled; rmdir $T; fi 2>/dev/null; }
+trap 'stop; exit 0' TERM INT
+modprobe netconsole || exit 1
+have=
+while :; do
+	ping -c 1 -W 2 -I usb0 $PC >/dev/null 2>&1
+	mac=$(ip neigh show $PC dev usb0 | grep -oE '([0-9a-f]{2}:){5}[0-9a-f]{2}')
+	if [ -n "$mac" ] && [ "$mac" != "$have" ]; then
+		stop
+		if mkdir -p $T && echo usb0 > $T/dev_name && echo 172.16.42.1 > $T/local_ip && echo $PC > $T/remote_ip \
+			&& echo $PORT > $T/remote_port && echo "$mac" > $T/remote_mac && echo 1 > $T/enabled; then
+			have=$mac; echo "sending kernel messages to $PC:$PORT"
+		else
+			echo "netconsole setup failed"; stop; exit 1
+		fi
+	fi
+	sleep 30 & wait $!
+done

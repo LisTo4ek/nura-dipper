@@ -1,0 +1,27 @@
+#!/bin/sh
+# Shut down cleanly before the battery is empty (an abrupt power loss can damage the storage).
+# Needs OFF % or less AND no current into the battery, 3 checks in a row, then waits GRACE
+# seconds and cancels if charging starts. Unreadable values never cause a shutdown.
+OFF=7
+POLL=${DIPPER_POLL:-20}
+GRACE=${DIPPER_GRACE:-30}
+BAT=${DIPPER_PS:-/sys/class/power_supply}/qcom-battery
+HALT=${DIPPER_HALT:-systemctl poweroff}
+
+isnum() { v=${1#-}; case "$v" in ''|*[!0-9]*) return 1 ;; esac; }
+low() {
+	cap=$(cat "$BAT/capacity" 2>/dev/null); cur=$(cat "$BAT/current_now" 2>/dev/null)
+	isnum "$cap" && isnum "$cur" && [ "$cap" -le "$OFF" ] && [ "$cur" -le 0 ]
+}
+n=0
+while :; do
+	if low; then n=$((n + 1)); else n=0; fi
+	if [ "$n" -ge 3 ]; then
+		echo "battery $cap % and not charging: shutting down in $GRACE s"
+		i=0
+		while [ "$i" -lt "$GRACE" ] && low; do sleep 1; i=$((i + 1)); done
+		if [ "$i" -ge "$GRACE" ]; then sync; $HALT; exit 0; fi
+		echo "charging again, shutdown cancelled"; n=0
+	fi
+	sleep "$POLL"
+done

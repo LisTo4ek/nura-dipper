@@ -1,0 +1,12 @@
+[Unit]
+Description=Internet from the PC over USB
+After=network.target NetworkManager.service
+ConditionPathExists=/etc/dipper-features/usb-internet.on
+
+[Service]
+ExecStart=/usr/libexec/dipper-usb-internet
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,46 @@
+#!/bin/sh
+# Keep the battery between LOW and HIGH percent while the phone stays on USB power.
+# At HIGH the USB power input is paused (USB data keeps working) and the phone runs from the
+# battery; at LOW it charges again. After Mechres' charge-limit. Settings: /etc/dipper-charge-limit.conf
+LOW=60
+HIGH=80
+INTERVAL=30
+CONF=${DIPPER_CHARGE_CONF:-/etc/dipper-charge-limit.conf}
+PS=${DIPPER_PS:-/sys/class/power_supply}
+CHG=$PS/pmi8998-charger/status
+BAT=$PS/qcom-battery
+
+isnum() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
+# shellcheck disable=SC1090
+[ -r "$CONF" ] && . "$CONF"
+if ! isnum "$LOW" || ! isnum "$HIGH" || ! isnum "$INTERVAL" || [ "$LOW" -lt 20 ] || [ "$HIGH" -gt 100 ] \
+	|| [ "$LOW" -ge "$HIGH" ] || [ "$INTERVAL" -lt 1 ]; then
+	echo "Invalid values in $CONF, using 60-80 %"
+	LOW=60 HIGH=80 INTERVAL=30
+fi
+
+state=
+charging() {
+	# "Unknown" pauses the input. Repeat it every time: replugging the cable resets the charger.
+	if [ "$1" = off ]; then echo Unknown > "$CHG"; elif [ "$state" != on ]; then echo Charging > "$CHG"; fi
+	[ "$state" = "$1" ] || echo "charging $1 at $cap % (range $LOW-$HIGH %)"
+	state=$1
+}
+# Never leave the input paused when stopped
+trap 'echo Charging > "$CHG"; exit 0' TERM INT
+
+while :; do
+	cap=$(cat "$BAT/capacity" 2>/dev/null)
+	uv=$(cat "$BAT/voltage_now" 2>/dev/null)
+	if ! isnum "$cap" || ! isnum "$uv" || [ "$cap" -lt 20 ] || [ "$uv" -lt 3500000 ]; then
+		charging on	# unreadable or nearly empty: always charge
+	elif [ "$cap" -ge "$HIGH" ]; then
+		charging off
+	elif [ "$cap" -le "$LOW" ] || [ -z "$state" ]; then
+		charging on
+	else
+		charging "$state"
+	fi
+	sleep "$INTERVAL" &
+	wait $!
+done

@@ -1,0 +1,59 @@
+#!/bin/sh
+# Turn Mi 8 features on or off. The choice survives a restart.
+#   dipper-feature list            sudo dipper-feature NAME on|off
+# Only a choice that differs from the default is stored: /etc/dipper-features/NAME.on or NAME.off
+
+# name | default | systemd unit | description
+table() { cat <<'T'
+charge-limit|on|dipper-charge-limit|Keep the battery at 60-80 % (/etc/dipper-charge-limit.conf)
+low-battery|on|dipper-battery-guard|Shut down cleanly at 7 % when not charging
+screen-off|on|dipper-screen|Screen off after 5 idle minutes (/etc/dipper-screen.conf)
+power-key|on|dipper-screen|Power key turns the screen on and off
+status-line|on||Battery and network line at the bottom
+wifi-address|on|dipper-wifi-address|Same Wi-Fi address after every start
+freeze-restart|on||Restart by itself when the system hangs
+crash-log|off|dipper-crash-log|Send kernel messages to the PC over USB (UDP 6666)
+usb-internet|off|dipper-usb-internet|Use the PC's internet over USB when Wi-Fi is down
+T
+}
+field() { table | awk -F'|' -v n="$1" -v f="$2" '$1 == n { print $f }'; }
+state() {
+	if [ -e "/etc/dipper-features/$1.on" ]; then echo on
+	elif [ -e "/etc/dipper-features/$1.off" ]; then echo off
+	else field "$1" 2; fi
+}
+list() { table | while IFS='|' read -r n d u t; do printf '%-15s %-4s %s\n' "$n" "$(state "$n")" "$t"; done; }
+
+[ "${1:-list}" = list ] && { list; exit 0; }
+name=$1 want=${2:-}
+def=$(field "$name" 2)
+[ -n "$def" ] || { echo "Unknown feature: $name" >&2; list >&2; exit 1; }
+case $want in on|off) ;; *) echo "Usage: sudo dipper-feature $name on|off" >&2; exit 1 ;; esac
+[ "$(id -u)" = 0 ] || { echo "Run it with sudo." >&2; exit 1; }
+
+mkdir -p /etc/dipper-features || exit 1
+rm -f "/etc/dipper-features/$name.on" "/etc/dipper-features/$name.off"
+[ "$want" = "$def" ] || : > "/etc/dipper-features/$name.$want" || exit 1
+
+unit=$(field "$name" 3)
+rc=0
+case $name in
+status-line)
+	for s in /tmp/tmux-*/dipper-console; do
+		[ -S "$s" ] && tmux -S "$s" set -g status "$want" 2>/dev/null
+	done ;;
+freeze-restart)
+	if [ "$want" = off ]; then
+		mkdir -p /etc/systemd/system.conf.d
+		printf '[Manager]\nRuntimeWatchdogSec=off\n' > /etc/systemd/system.conf.d/90-dipper-watchdog.conf
+	else
+		rm -f /etc/systemd/system.conf.d/90-dipper-watchdog.conf
+	fi
+	systemctl daemon-reexec || rc=1 ;;
+*)
+	# The unit checks the stored choice when it starts, so a restart also turns it off.
+	systemctl restart "$unit" || rc=1
+	[ "$name" = wifi-address ] && echo "Applies at the next Wi-Fi connection or restart." ;;
+esac
+if [ $rc = 0 ]; then echo "$name is $want"; else echo "$name is stored as $want, but applying it now failed" >&2; fi
+exit $rc
