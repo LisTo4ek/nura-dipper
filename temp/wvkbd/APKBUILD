@@ -1,0 +1,60 @@
+# Contributor: Maarten van Gompel <proycon@anaproy.nl>
+# Maintainer: Willow Barraco <contact@willowbarraco.fr>
+# Mi 8 (dipper): Alpine's wvkbd 0.21.1 plus a terminal layout like the old buffyboard one,
+# per-group and per-key colours (--colors FILE), the gap between keys (--gap) and long press
+# for a second character (hint in the key corner).
+pkgname=wvkbd
+pkgver=0.21.1
+pkgrel=6
+pkgdesc="On-screen virtual keyboard for wayland compositors using wlroots"
+url="https://git.sr.ht/~proycon/wvkbd"
+arch="all"
+license="GPL-3.0-or-later"
+subpackages="
+	$pkgname-mobintl
+	$pkgname-deskintl
+	$pkgname-doc
+	"
+options="!check" # has no tests
+makedepends="fontconfig wayland-dev libxkbcommon-dev pango-dev scdoc"
+source="
+	$pkgname-v$pkgver.tar.gz::https://git.sr.ht/~proycon/wvkbd/archive/v$pkgver.tar.gz
+	wvkbd-dipper-layout.patch
+	wvkbd-colors-gap-hold.patch
+	wvkbd-long-press.patch
+	wvkbd-round-popup.patch
+	"
+builddir="$srcdir/$pkgname-v$pkgver"
+
+build() {
+	make LAYOUT=mobintl all
+	make LAYOUT=deskintl all
+}
+
+package() {
+	depends="$pkgname-any"
+	make LAYOUT=mobintl PREFIX=/usr DESTDIR="$pkgdir" install
+	make LAYOUT=deskintl PREFIX=/usr DESTDIR="$pkgdir" install
+}
+
+mobintl() {
+	pkgdesc="$pkgdesc - mobile international layout"
+	provides="$pkgname-any"
+	provider_priority="20"
+	amove "usr/bin/$subpkgname"
+}
+
+deskintl() {
+	pkgdesc="$pkgdesc - desktop international layout"
+	provides="$pkgname-any"
+	provider_priority="10"
+	amove "usr/bin/$subpkgname"
+}
+
+sha512sums="
+a10f7c0de8e51ff2a9a65f2cf902e80d8e000d24abccd04cdb55e2cba01de6c366e07e39f5f70cd1f8acd9b29ffab1390b99a7a1adfd3fb60457928523503271  wvkbd-v0.21.1.tar.gz
+c4b23d5c22241be073884f066fb76528b7359de0ecd883473bbcbb60e5b5b9d08cf138a345b68dd58b99d94df170340a8550dd0af7df08a4ed95b5e22079c41c  wvkbd-dipper-layout.patch
+b87cc84ffb45882e16bc73a870efca3f73927a6a8124a2259b12d1fb3519868aac0b8b3ba3e2b01cd77a4f9a4898d19bff432954f74c8d3877c33d5ff801171b  wvkbd-colors-gap-hold.patch
+7eee5518bff1653be879dd8f26ca7369e13034e2091373c2edf2b97bcf4aa9098e5f65359bed7bacbc929d23ea17930b618a908036136419ba0547587e2f365b  wvkbd-long-press.patch
+8c8c261145e55e115d206871ebbea533ff80146b57ce4d6ec3e453d8220d8014558516dec4b7c8d9aa4f31237bdc8d16d098c83bddc4c129e0dc3dce2447a26d  wvkbd-round-popup.patch
+"

@@ -1,0 +1,397 @@
+--- a/main.c	2026-12-18 01:59:10.418318898 +0200
++++ b/main.c	2026-12-18 02:15:44.874841045 +0200
+@@ -16,6 +16,7 @@
+ #include <wayland-client-protocol.h>
+ #include <wayland-client.h>
+ #include <wchar.h>
++#include <ctype.h>
+ 
+ #include "keyboard.h"
+ #include "config.h"
+@@ -722,7 +723,11 @@
+     fprintf(stderr, "  --dock [left|right|full] - Dock keyboard to left or right edge\n");
+     fprintf(stderr, "  --ratio [0.3-1.0]        - Screen width ratio for docked keyboard\n");
+     fprintf(stderr, "  --width [pixels]         - Custom fixed width in pixels\n");
+-    fprintf(stderr, "  --corner-radius [pixels] - Corner radius of keyboard window\n");
++    fprintf(stderr, "  --corner-radius [pixels] - Corner radius of keyboard window\n"
++            "  --gap [pixels]           - Space around each key (default 2)\n"
++            "  --top-font [percent]     - Font size of the top row in %% of the others (mobintl)\n"
++            "  --bottom-font [percent]  - Font size of the bottom row in %% of the others (mobintl)\n"
++            "  --colors [file]          - Colours of key groups and single keys (mobintl)\n");
+     fprintf(stderr, "  --bg-alpha [0-255]       - Independent opacity for keyboard baseplate\n");
+     fprintf(stderr, "  --double-space-period    - Double tap space to insert period and space\n");
+     fprintf(stderr, "  --non-exclusive    - Allow the keyboard to overlap "
+@@ -899,12 +904,240 @@
+     wl_display_roundtrip(display);
+ }
+ 
++/* Mi 8: key gap (--gap) and colours from a file (--colors), like the old buffyboard settings.
++ *   name = key-colour [text-colour [pressed-colour [pressed-text-colour]]]      RRGGBB, or - to keep
++ * Names:  all, background, pressed, active (switched-on Shift/Ctrl/Alt and pressed control keys), hints,
++ *         a group: letters control numbers symbols fkeys enter backspace space shortcuts held,
++ *         or one key: a-z 0-9 f1-f12 esc tab ctrl alt shift up down left right enter space backspace
++ *                     tilde grave minus equal lbracket rbracket backslash semicolon quote comma dot slash
++ * A key wins over its group, a group over "all". Lines starting with # ; or [ are ignored. */
++int kbd_key_border = 2;
++
++#ifndef DIPPER_SCHEMES
++static int nschemes = countof(schemes);
++
++static void
++load_colors(const char *path)
++{
++    fprintf(stderr, "wvkbd: --colors is only supported by the mobintl layout (%s ignored)\n", path);
++}
++#else
++static const struct {
++    const char *name;
++    int scheme;
++} color_groups[] = {
++    {"letters", SCHEME_LETTERS}, {"control", SCHEME_CONTROL}, {"numbers", SCHEME_NUMBERS},
++    {"symbols", SCHEME_SYMBOLS}, {"fkeys", SCHEME_FKEYS},     {"enter", SCHEME_ENTER},
++    {"backspace", SCHEME_BACKSPACE}, {"space", SCHEME_SPACE}, {"shortcuts", SCHEME_SHORTCUTS},
++    {"held", SCHEME_HELD},
++};
++
++static const struct {
++    const char *name;
++    uint32_t code;
++    bool mod;          /* a modifier key: code is Ctrl, Alt or Shift */
++    bool shifted;      /* sends the code with Shift (tilde) */
++} color_keys[] = {
++    {"esc", KEY_ESC}, {"tab", KEY_TAB}, {"up", KEY_UP}, {"down", KEY_DOWN}, {"left", KEY_LEFT},
++    {"right", KEY_RIGHT}, {"enter", KEY_ENTER}, {"space", KEY_SPACE}, {"backspace", KEY_BACKSPACE},
++    {"ctrl", Ctrl, true}, {"alt", Alt, true}, {"shift", Shift, true},
++    {"tilde", KEY_GRAVE, false, true}, {"grave", KEY_GRAVE}, {"minus", KEY_MINUS}, {"equal", KEY_EQUAL},
++    {"lbracket", KEY_LEFTBRACE}, {"rbracket", KEY_RIGHTBRACE}, {"backslash", KEY_BACKSLASH},
++    {"semicolon", KEY_SEMICOLON}, {"quote", KEY_APOSTROPHE}, {"comma", KEY_COMMA}, {"dot", KEY_DOT},
++    {"slash", KEY_SLASH},
++    {"f1", KEY_F1}, {"f2", KEY_F2}, {"f3", KEY_F3}, {"f4", KEY_F4}, {"f5", KEY_F5}, {"f6", KEY_F6},
++    {"f7", KEY_F7}, {"f8", KEY_F8}, {"f9", KEY_F9}, {"f10", KEY_F10}, {"f11", KEY_F11}, {"f12", KEY_F12},
++    {"1", KEY_1}, {"2", KEY_2}, {"3", KEY_3}, {"4", KEY_4}, {"5", KEY_5},
++    {"6", KEY_6}, {"7", KEY_7}, {"8", KEY_8}, {"9", KEY_9}, {"0", KEY_0},
++    {"a", KEY_A}, {"b", KEY_B}, {"c", KEY_C}, {"d", KEY_D}, {"e", KEY_E}, {"f", KEY_F}, {"g", KEY_G},
++    {"h", KEY_H}, {"i", KEY_I}, {"j", KEY_J}, {"k", KEY_K}, {"l", KEY_L}, {"m", KEY_M}, {"n", KEY_N},
++    {"o", KEY_O}, {"p", KEY_P}, {"q", KEY_Q}, {"r", KEY_R}, {"s", KEY_S}, {"t", KEY_T}, {"u", KEY_U},
++    {"v", KEY_V}, {"w", KEY_W}, {"x", KEY_X}, {"y", KEY_Y}, {"z", KEY_Z},
++};
++
++/* RRGGBB or #RRGGBB (optionally with AA), or "-" */
++static bool
++color_value_ok(const char *v)
++{
++    if (!strcmp(v, "-"))
++        return true;
++    if (*v == '#')
++        v++;
++    size_t n = strlen(v);
++    if (n != 6 && n != 8)
++        return false;
++    for (size_t i = 0; i < n; i++)
++        if (!isxdigit((unsigned char)v[i]))
++            return false;
++    return true;
++}
++
++static void
++color_set(uint8_t *bgra, const char *v)
++{
++    if (!v || !strcmp(v, "-"))
++        return;
++    set_kbd_colors(bgra, (char *)(*v == '#' ? v + 1 : v));
++}
++
++/* key colour, text, pressed key, pressed text */
++static void
++color_scheme(struct clr_scheme *s, char **v)
++{
++    color_set(s->fg.bgra, v[0]);
++    color_set(s->text.bgra, v[1]);
++    color_set(s->text_swipe.bgra, v[1]);
++    color_set(s->high.bgra, v[2]);
++    color_set(s->text_press.bgra, v[3]);
++}
++
++/* Give one key its own colour: a copy of the colour group it is in, per group */
++static int key_copy_name[MAX_SCHEMES], key_copy_from[MAX_SCHEMES];
++
++static bool
++color_key(int id, char **v)
++{
++    bool found = false;
++    for (int l = 0; l < NumLayouts; l++) {
++        if (!layouts[l].keys)
++            continue;
++        for (struct key *k = layouts[l].keys; k->type != Last; k++) {
++            if (color_keys[id].mod ? (k->type != Mod || k->code != color_keys[id].code)
++                                   : (k->type != Code || k->code != color_keys[id].code ||
++                                      !(k->code_mod & Shift) != !color_keys[id].shifted))
++                continue;
++            found = true;
++            int copy = -1;
++            for (int i = SCHEME_COUNT; i < nschemes; i++)
++                if (key_copy_name[i] == id && (key_copy_from[i] == k->scheme || i == k->scheme))
++                    copy = i;
++            if (copy < 0) {
++                if (nschemes >= (int)countof(schemes)) {
++                    fprintf(stderr, "wvkbd: colors: too many single keys, %s ignored\n", color_keys[id].name);
++                    return true;
++                }
++                copy = nschemes++;
++                schemes[copy] = schemes[k->scheme];
++                key_copy_name[copy] = id;
++                key_copy_from[copy] = k->scheme;
++                color_scheme(&schemes[copy], v);
++            }
++            k->scheme = copy;
++        }
++    }
++    return found;
++}
++
++static void
++load_colors(const char *path)
++{
++    FILE *f = fopen(path, "r");
++    if (!f) {
++        fprintf(stderr, "wvkbd: colors: cannot open %s\n", path);
++        return;
++    }
++    char lines[200][160];
++    int n = 0;
++    while (n < 200 && fgets(lines[n], sizeof lines[n], f))
++        n++;
++    fclose(f);
++
++    /* three passes: "all", then groups, then single keys */
++    for (int pass = 0; pass < 3; pass++) {
++        for (int i = 0; i < n; i++) {
++            char line[160], *name, *eq, *v[4] = { NULL };
++            snprintf(line, sizeof line, "%s", lines[i]);
++            name = line + strspn(line, " \t");
++            if (!*name || strchr("#;[\r\n", *name))
++                continue;
++            if (!(eq = strchr(name, '='))) {
++                if (pass == 0)
++                    fprintf(stderr, "wvkbd: colors: no '=' in: %s", lines[i]);
++                continue;
++            }
++            *eq = '\0';
++            for (char *e = eq - 1; e >= name && isspace((unsigned char)*e); e--)
++                *e = '\0';
++            for (char *c = name; *c; c++)
++                *c = tolower((unsigned char)*c);
++            int nv = 0;
++            bool bad = false;
++            for (char *t = strtok(eq + 1, " \t\r\n"); t; t = strtok(NULL, " \t\r\n")) {
++                if (nv == 4 || !color_value_ok(t)) {
++                    bad = true;
++                    break;
++                }
++                v[nv++] = t;
++            }
++            if (bad || nv == 0) {
++                if (pass == 0)
++                    fprintf(stderr, "wvkbd: colors: invalid value for \"%s\"\n", name);
++                continue;
++            }
++
++            int group = -1, key = -1;
++            for (size_t g = 0; g < countof(color_groups); g++)
++                if (!strcmp(name, color_groups[g].name))
++                    group = color_groups[g].scheme;
++            for (size_t k = 0; k < countof(color_keys); k++)
++                if (!strcmp(name, color_keys[k].name))
++                    key = k;
++            /* "enter", "space" and "backspace" are groups of one key */
++            if (group >= 0)
++                key = -1;
++
++            if (!strcmp(name, "hints")) {
++                /* colour of the long-press characters in the key corners */
++                if (pass == 0 && strcmp(v[0], "-")) {
++                    color_set(keyboard.hint_color.bgra, v[0]);
++                    if (strlen(*v[0] == '#' ? v[0] + 1 : v[0]) == 6)
++                        keyboard.hint_color.bgra[3] = 255;
++                }
++            } else if (!strcmp(name, "all") || !strcmp(name, "background") || !strcmp(name, "pressed")) {
++                if (pass != 0)
++                    continue;
++                for (int s = 0; s < SCHEME_COUNT; s++) {
++                    if (!strcmp(name, "all"))
++                        color_scheme(&schemes[s], v);
++                    else if (!strcmp(name, "background"))
++                        color_set(schemes[s].bg.bgra, v[0]);
++                    else {
++                        color_set(schemes[s].high.bgra, v[0]);
++                        color_set(schemes[s].text_press.bgra, v[1]);
++                    }
++                }
++            } else if (!strcmp(name, "active")) {
++                if (pass != 1)
++                    continue;
++                color_set(schemes[SCHEME_CONTROL].high.bgra, v[0]);
++                color_set(schemes[SCHEME_CONTROL].text_press.bgra, v[1]);
++            } else if (group >= 0) {
++                if (pass == 1)
++                    color_scheme(&schemes[group], v);
++                if (pass == 1 && group == SCHEME_CONTROL)
++                    color_scheme(&schemes[SCHEME_TOP], v);   /* the top row has control colours */
++                if (pass == 1 && group == SCHEME_CONTROL)
++                    color_scheme(&schemes[SCHEME_BOTTOM], v); /* and the bottom row's arrows */
++            } else if (key >= 0) {
++                if (pass == 2 && !color_key(key, v))
++                    fprintf(stderr, "wvkbd: colors: no key \"%s\" on the keyboard\n", name);
++            } else if (pass == 0) {
++                fprintf(stderr, "wvkbd: colors: unknown key \"%s\"\n", name);
++            }
++        }
++    }
++}
++#endif /* DIPPER_SCHEMES */
++
+ int
+ main(int argc, char **argv)
+ {
+     /* parse command line arguments */
+     char *layer_names_list = NULL, *landscape_layer_names_list = NULL;
+     char *fc_font_pattern = NULL;
++    char *colors_file = NULL;
++    int top_font_percent = 0;
++    int bottom_font_percent = 0;
+     height = landscape_height = KBD_PIXEL_LANDSCAPE_HEIGHT;
+     normal_height = KBD_PIXEL_HEIGHT;
+ 
+@@ -922,6 +1155,11 @@
+     keyboard.layers = (enum layout_id *)&layers;
+     keyboard.landscape_layers = (enum layout_id *)&landscape_layers;
+     keyboard.schemes = schemes;
++#ifdef DIPPER_SCHEMES
++    keyboard.hold_scheme = SCHEME_HELD;
++    /* long-press hints: Google grey, darker than the key text */
++    keyboard.hint_color = (Color){ .bgra = { 0x8b, 0x86, 0x80, 255 } };
++#endif
+     keyboard.landscape = true;
+     keyboard.layer_index = 0;
+     keyboard.preferred_scale = 1;
+@@ -1151,6 +1389,36 @@
+                 dock_mode = DOCK_FULL;
+                 width_ratio = 1.0;
+             }
++        } else if (!strcmp(argv[i], "--colors")) {
++            if (i >= argc - 1) {
++                usage(argv[0]);
++                exit(1);
++            }
++            colors_file = argv[++i];
++        } else if (!strcmp(argv[i], "--bottom-font")) {
++            if (i >= argc - 1) {
++                usage(argv[0]);
++                exit(1);
++            }
++            bottom_font_percent = atoi(argv[++i]);
++            if (bottom_font_percent < 30) bottom_font_percent = 30;
++            if (bottom_font_percent > 150) bottom_font_percent = 150;
++        } else if (!strcmp(argv[i], "--top-font")) {
++            if (i >= argc - 1) {
++                usage(argv[0]);
++                exit(1);
++            }
++            top_font_percent = atoi(argv[++i]);
++            if (top_font_percent < 30) top_font_percent = 30;
++            if (top_font_percent > 150) top_font_percent = 150;
++        } else if (!strcmp(argv[i], "--gap")) {
++            if (i >= argc - 1) {
++                usage(argv[0]);
++                exit(1);
++            }
++            kbd_key_border = atoi(argv[++i]);
++            if (kbd_key_border < 0) kbd_key_border = 0;
++            if (kbd_key_border > 30) kbd_key_border = 30;
+         } else if (!strcmp(argv[i], "--corner-radius")) {
+             if (i >= argc - 1) {
+                 usage(argv[0]);
+@@ -1186,25 +1454,35 @@
+         keyboard.corner_radius = 0;
+     }
+ 
+-    if (alpha_defined) {
+-        keyboard.schemes[0].bg.bgra[3] = bg_alpha_defined ? bg_alpha : alpha;
+-        keyboard.schemes[0].fg.bgra[3] = alpha;
+-        keyboard.schemes[0].high.bgra[3] = alpha;
+-        keyboard.schemes[1].bg.bgra[3] = bg_alpha_defined ? bg_alpha : alpha;
+-        keyboard.schemes[1].fg.bgra[3] = alpha;
+-        keyboard.schemes[1].high.bgra[3] = alpha;
+-    } else if (bg_alpha_defined) {
+-        keyboard.schemes[0].bg.bgra[3] = bg_alpha;
+-        keyboard.schemes[1].bg.bgra[3] = bg_alpha;
++#ifdef DIPPER_SCHEMES
++    /* before --colors: single keys copy their group, including its font size */
++    for (i = 0; i < SCHEME_COUNT; i++)
++        schemes[i].font_percent = scheme_font_percent[i];
++    if (top_font_percent)
++        schemes[SCHEME_TOP].font_percent = schemes[SCHEME_SHORTCUTS].font_percent = top_font_percent;
++    if (bottom_font_percent)
++        schemes[SCHEME_BOTTOM].font_percent = schemes[SCHEME_ENTER].font_percent = bottom_font_percent;
++#endif
++    if (colors_file)
++        load_colors(colors_file);
++
++    for (i = 0; i < nschemes; i++) {
++        if (alpha_defined) {
++            keyboard.schemes[i].bg.bgra[3] = bg_alpha_defined ? bg_alpha : alpha;
++            keyboard.schemes[i].fg.bgra[3] = alpha;
++            keyboard.schemes[i].high.bgra[3] = alpha;
++        } else if (bg_alpha_defined) {
++            keyboard.schemes[i].bg.bgra[3] = bg_alpha;
++        }
+     }
+ 
+     if (fc_font_pattern) {
+-        for (i = 0; i < countof(schemes); i++)
++        for (i = 0; i < nschemes; i++)
+             schemes[i].font = fc_font_pattern;
+     }
+ 
+     if (rounding != DEFAULT_ROUNDING) {
+-        for (i = 0; i < countof(schemes); i++)
++        for (i = 0; i < nschemes; i++)
+             schemes[i].rounding = rounding;
+     }
+ 
+@@ -1268,9 +1546,15 @@
+         zwp_input_method_v2_add_listener(input_method, &input_method_listener, NULL);
+     }
+ 
+-    for (i = 0; i < countof(schemes); i++) {
++    for (i = 0; i < nschemes; i++) {
+         schemes[i].font_description =
+             pango_font_description_from_string(schemes[i].font);
++        if (schemes[i].font_percent)
++            pango_font_description_set_size(schemes[i].font_description,
++                pango_font_description_get_size(schemes[i].font_description) * schemes[i].font_percent / 100);
++        schemes[i].hint_font_description = pango_font_description_copy(schemes[i].font_description);
++        pango_font_description_set_size(schemes[i].hint_font_description,
++            pango_font_description_get_size(schemes[i].font_description) * 55 / 100);
+     }
+ 
+     if (!hidden)
+@@ -1304,7 +1588,8 @@
+ 
+     while (run_display) {
+         wl_display_flush(display);
+-        poll(fds, 2, -1);
++        poll(fds, 2, kbd_hold_timeout(&keyboard));
++        kbd_hold_check(&keyboard);
+ 
+         if (fds[WAYLAND_FD].revents & POLLIN)
+             wl_display_dispatch(display);
+@@ -1333,7 +1618,7 @@
+ 
+     if (fc_font_pattern) {
+         free((void *)fc_font_pattern);
+-        for (i = 0; i < countof(schemes); i++)
++        for (i = 0; i < nschemes; i++)
+             schemes[i].font = NULL;
+     }
+ 

@@ -1,0 +1,39 @@
+--- a/drw.h	2026-12-18 02:22:11.867953173 +0200
++++ b/drw.h	2026-12-18 02:22:11.869446900 +0200
+@@ -50,6 +50,9 @@
+ void drw_over_rectangle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+                         uint32_t w, uint32_t h, int rounding);
+ 
++void drw_fill_circle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
++                     uint32_t d);
++
+ void drw_draw_text(struct drwsurf *ds, Color color, uint32_t x, uint32_t y,
+                    uint32_t w, uint32_t h, uint32_t b, const char *label,
+                    PangoFontDescription *font_description);
+--- a/drw.c	2026-12-18 02:22:11.864559847 +0200
++++ b/drw.c	2026-12-18 02:22:11.866469845 +0200
+@@ -219,6 +219,24 @@
+     }
+ }
+ 
++/* filled circle of diameter d, its bounding box at x, y */
++void
++drw_fill_circle(struct drwsurf *ds, Color color, uint32_t x, uint32_t y, uint32_t d)
++{
++    drwsurf_flip(ds);
++    struct drwbuf *b = ds->back_buffer;
++    drwsurf_damage(ds, x, y, d, d);
++    cairo_save(b->cairo);
++    cairo_set_operator(b->cairo, CAIRO_OPERATOR_OVER);
++    cairo_new_sub_path(b->cairo);
++    cairo_arc(b->cairo, x + d / 2.0, y + d / 2.0, d / 2.0, 0, 2 * M_PI);
++    cairo_set_source_rgba(
++        b->cairo, color.bgra[2] / (double)255, color.bgra[1] / (double)255,
++        color.bgra[0] / (double)255, color.bgra[3] / (double)255);
++    cairo_fill(b->cairo);
++    cairo_restore(b->cairo);
++}
++
+ void
+ drw_fill_rectangle(struct drwsurf *d, Color color, uint32_t x, uint32_t y,
+                    uint32_t w, uint32_t h, int rounding)

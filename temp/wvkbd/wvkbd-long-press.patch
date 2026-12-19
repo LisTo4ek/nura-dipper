@@ -1,0 +1,235 @@
+--- a/keyboard.h	2026-12-18 01:59:10.425041435 +0200
++++ b/keyboard.h	2026-12-18 02:07:53.522485611 +0200
+@@ -59,6 +59,8 @@
+ 	char *font;
+ 	int rounding;
+ 	PangoFontDescription *font_description;
++	PangoFontDescription *hint_font_description; /* small: long-press hints */
++	int font_percent;  /* Mi 8: font size of this group in % of the others (0 = 100) */
+ };
+ 
+ struct key {
+@@ -83,8 +85,16 @@
+ 	// actual coordinates on the surface (pixels), will be computed automatically
+ 	// for all keys
+ 	uint32_t x, y, w, h;
++
++	/* Mi 8: long press (HOLD_MS) sends this instead; the label is shown small in the corner */
++	const char *hold_label;
++	const uint32_t hold_code;
++	const uint32_t hold_mod;   /* exact modifiers for hold_code (Shift for shifted characters) */
+ };
+ 
++/* how long a key with a hold_code must be held (milliseconds) */
++#define HOLD_MS 400
++
+ struct layout {
+ 	struct key *keys;
+ 	const char *keymap_name;
+@@ -120,6 +130,14 @@
+ 	size_t last_abc_index; //the layer index of the last alphabetical layout
+ 	int64_t last_press_offset; // Delta between processor and compositor time during `last_press`
+ 
++	/* Mi 8 long press: the key being held, when it was pressed, whether its hold_code was sent */
++	struct key *hold_key;
++	uint8_t hold_scheme;   /* colours of a key whose hold character was sent */
++	Color hint_color;      /* long-press hints in key corners; alpha 0 = the key's text, dimmed */
++	uint32_t hold_time;
++	int64_t hold_start;
++	bool hold_fired;
++
+ 	struct layout *layouts;
+ 	struct Output *output; //only used to keep track of landscape flipping, never dereferenced
+ 	enum layout_id *layers;
+@@ -146,6 +164,8 @@
+ void kbd_release_key(struct kbd *kb, uint32_t time);
+ void kbd_motion_key(struct kbd *kb, uint32_t time, uint32_t x, uint32_t y);
+ void kbd_press_key(struct kbd *kb, struct key *k, uint32_t time);
++int kbd_hold_timeout(struct kbd *kb);
++void kbd_hold_check(struct kbd *kb);
+ void kbd_print_key_stdout(struct kbd *kb, struct key *k);
+ void kbd_print_first_utf8_char_stdout(const char *str);
+ void kbd_clear_last_popup(struct kbd *kb);
+--- a/keyboard.c	2026-12-18 01:59:10.421639510 +0200
++++ b/keyboard.c	2026-12-18 02:22:11.870781312 +0200
+@@ -294,6 +294,8 @@
+         zwp_virtual_keyboard_v1_key(vkbd, time, KEY_RIGHTALT, state);
+ }
+ 
++static bool kbd_hold_release(struct kbd *kb, uint32_t time);
++
+ void
+ kbd_unpress_key(struct kbd *kb, uint32_t time)
+ {
+@@ -369,6 +371,8 @@
+ void
+ kbd_release_key(struct kbd *kb, uint32_t time)
+ {
++    if (kbd_hold_release(kb, time))
++        return;
+     kbd_unpress_key(kb, time);
+     if (kb->print_intersect && kb->last_swipe) {
+         printf("\n");
+@@ -387,6 +391,10 @@
+     struct key *intersect_key;
+     intersect_key = kbd_get_key(kb, x, y);
+ 
++    // Mi 8: a held key stays pressed until the finger lifts
++    if (kb->hold_key)
++        return;
++
+     // Ignore keyboard motion until a new key is reached.
+     if (kb->last_press == intersect_key) {
+         return;
+@@ -414,9 +422,87 @@
+     kbd_clear_last_popup(kb);
+ }
+ 
++/* Mi 8 long press. Send key k (its normal or its hold character) as a complete press and release, through
++ * the normal key code, so latched Shift/Ctrl/Alt behave as for any other key. */
++static void
++kbd_hold_send(struct kbd *kb, struct key *k, bool hold, uint32_t time)
++{
++    struct key t = {
++        .label = hold ? k->hold_label : k->label,
++        .shift_label = hold ? k->hold_label : k->shift_label,
++        .width = k->width,
++        .type = Code,
++        .code = hold ? k->hold_code : k->code,
++        .code_mod = hold ? k->hold_mod : k->code_mod,
++        .shift_code = hold ? 0 : k->shift_code,
++        .scheme = k->scheme,
++        .reset_mod = hold ? true : k->reset_mod,
++        .x = k->x, .y = k->y, .w = k->w, .h = k->h,
++    };
++    kbd_press_key(kb, &t, time);
++    kbd_unpress_key(kb, time);
++    kb->last_swipe = NULL;   /* pointed at t */
++}
++
++/* milliseconds until the held key turns into its hold character, or -1 */
++int
++kbd_hold_timeout(struct kbd *kb)
++{
++    if (!kb->hold_key || kb->hold_fired)
++        return -1;
++    int64_t left = kb->hold_start + HOLD_MS - monotime();
++    return left > 0 ? (int)left : 0;
++}
++
++/* called after every poll: send the hold character once HOLD_MS has passed */
++void
++kbd_hold_check(struct kbd *kb)
++{
++    if (kbd_hold_timeout(kb) != 0)
++        return;
++    struct key *k = kb->hold_key;
++    kb->hold_fired = true;
++    kb->hold_key = NULL;          /* not "another key pressed" for kbd_press_key */
++    kbd_hold_send(kb, k, true, kb->hold_time + HOLD_MS);
++    kb->hold_key = k;
++    /* still under the finger: show the hold character, in the "held" colours, also in the popup */
++    struct key shown = {
++        .label = k->hold_label, .shift_label = k->hold_label, .width = k->width, .type = Code,
++        .scheme = kb->hold_scheme ? kb->hold_scheme : k->scheme,
++        .x = k->x, .y = k->y, .w = k->w, .h = k->h,
++    };
++    kbd_draw_key(kb, &shown, Press);
++}
++
++/* finger lifted or moved away: a short press sends the normal character */
++static bool
++kbd_hold_release(struct kbd *kb, uint32_t time)
++{
++    struct key *k = kb->hold_key;
++    if (!k)
++        return false;
++    kb->hold_key = NULL;
++    if (!kb->hold_fired)
++        kbd_hold_send(kb, k, false, time);
++    kbd_draw_key(kb, k, Unpress);
++    kbd_clear_last_popup(kb);
++    return true;
++}
++
+ void
+ kbd_press_key(struct kbd *kb, struct key *k, uint32_t time)
+ {
++    // Mi 8: a second finger while a key is held: that key's character first, so the order stays right
++    if (kb->hold_key && k != kb->hold_key)
++        kbd_hold_release(kb, time);
++    if (k->type == Code && k->hold_code && kb->compose == 0 && !kb->hold_key) {
++        kb->hold_key = k;
++        kb->hold_time = time;
++        kb->hold_start = monotime();
++        kb->hold_fired = false;
++        kbd_draw_key(kb, k, Press);
++        return;
++    }
+     if ((kb->compose == 1) && (k->type != Compose) && (k->type != Mod)) {
+         if ((k->type == NextLayer) || (k->type == BackLayer) ||
+             ((k->type == Code) && (k->code == KEY_SPACE))) {
+@@ -649,6 +735,7 @@
+         fprintf(stderr, "Draw key +%d+%d %dx%d -> %s\n", k->x, k->y, k->w, k->h,
+                 label);
+     struct clr_scheme *scheme = &kb->schemes[k->scheme];
++    bool hint = k->hold_label && scheme->hint_font_description && type != Swipe;
+ 
+     switch (type) {
+     case None:
+@@ -677,25 +764,43 @@
+         drw_draw_text(kb->surf, scheme->text, k->x, k->y, k->w, k->h,
+                   KBD_KEY_BORDER, label, scheme->font_description);
+     }
++    if (hint && k->w > 4 * KBD_KEY_BORDER && k->h > 4 * KBD_KEY_BORDER) {
++        /* top right corner, dimmed text colour */
++        Color c = (type == Press && kb->show_highlight) ? scheme->text_press : scheme->text;
++        if (kb->hint_color.bgra[3] && !(type == Press && kb->show_highlight))
++            c = kb->hint_color;
++        else
++            c.bgra[3] = c.bgra[3] * 6 / 10;
++        /* in the corner, away from the main label: right third of the width, top 40% of the height */
++        uint32_t hw = k->w / 3, hh = k->h * 2 / 5;
++        drw_draw_text(kb->surf, c, k->x + k->w - hw - 2 * KBD_KEY_BORDER, k->y + 2 * KBD_KEY_BORDER,
++                      hw, hh, KBD_KEY_BORDER, k->hold_label, scheme->hint_font_description);
++    }
+ 
+ 
+     if (kb->show_popup && (type == Press || type == Unpress)) {
+         kbd_clear_last_popup(kb);
+ 
+-        kb->last_popup_x = k->x;
+-        kb->last_popup_y = kb->h + k->y - k->h;
+-        kb->last_popup_w = k->w;
+-        kb->last_popup_h = k->h;
+-
+-        drw_fill_rectangle(kb->popup_surf, scheme->bg, k->x,
+-                           kb->last_popup_y, k->w, k->h, scheme->rounding);
+-        draw_inset(kb->popup_surf, k->x, kb->last_popup_y, k->w, k->h,
+-                   KBD_KEY_BORDER,
+-                   kb->show_highlight ? scheme->high : scheme->fg,
+-                   scheme->rounding);
++        /* Mi 8: a round bubble, 20% taller than the key, a third of a key above it */
++        if (!label || !*label)
++            return;               /* nothing to show (space bar) */
++        uint32_t d = k->h * 6 / 5, gap = k->h / 3;
++        int32_t cx = (int32_t)(k->x + k->w / 2) - (int32_t)d / 2;
++        if (cx < 0) cx = 0;
++        if (cx + d > kb->w) cx = kb->w - d;
++        int32_t cy = (int32_t)(kb->h + k->y) - (int32_t)gap - (int32_t)d;
++        if (cy < 0) cy = 0;
++
++        kb->last_popup_x = cx;
++        kb->last_popup_y = cy;
++        kb->last_popup_w = d;
++        kb->last_popup_h = d;
++
++        drw_fill_circle(kb->popup_surf, kb->show_highlight ? scheme->high : scheme->fg,
++                        cx, cy, d);
+         drw_draw_text(kb->popup_surf,
+                       kb->show_highlight ? scheme->text_press : scheme->text,
+-                      k->x, kb->last_popup_y, k->w, k->h, KBD_KEY_BORDER, label,
++                      cx, cy, d, d, KBD_KEY_BORDER, label,
+                       scheme->font_description);
+     }
+ }

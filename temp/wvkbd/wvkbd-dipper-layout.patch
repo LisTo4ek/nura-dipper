@@ -1,0 +1,284 @@
+--- a/layout.mobintl.h	2026-12-18 01:59:10.412151795 +0200
++++ b/layout.mobintl.h	2026-12-18 02:22:20.480218742 +0200
+@@ -6,7 +6,26 @@
+ #define KBD_PIXEL_LANDSCAPE_HEIGHT 120
+ 
+ /* spacing around each key */
+-#define KBD_KEY_BORDER 2
++extern int kbd_key_border;
++#define KBD_KEY_BORDER kbd_key_border
++
++/* Mi 8 colour groups (index into schemes[] in config.mobintl.h). 0 and 1 are wvkbd's own
++ * normal and special keys, so the other layouts keep working. */
++enum {
++	SCHEME_LETTERS = 0,
++	SCHEME_CONTROL,
++	SCHEME_NUMBERS,
++	SCHEME_SYMBOLS,
++	SCHEME_FKEYS,
++	SCHEME_ENTER,
++	SCHEME_BACKSPACE,
++	SCHEME_SPACE,
++	SCHEME_SHORTCUTS,
++	SCHEME_HELD,
++	SCHEME_TOP,        /* Esc Tab Ctrl Alt Fn on the top row: control colours, smaller font */
++	SCHEME_BOTTOM,     /* page key and arrows on the bottom row: control colours, smaller font */
++	SCHEME_COUNT,
++};
+ 
+ /* layout declarations */
+ enum layout_id {
+@@ -65,6 +84,8 @@
+ 	ComposeCyrG,
+ 	ComposeCyrK,
+ 	Index,
++	Dipper,
++	DipperFn,
+ 	NumLayouts,
+ };
+ 
+@@ -81,7 +102,7 @@
+   keys_compose_cyr_i[], keys_compose_cyr_j[], keys_compose_cyr_e[],
+   keys_compose_cyr_u[], keys_compose_cyr_l[], keys_compose_cyr_n[],
+   keys_compose_cyr_tse[], keys_compose_cyr_che[], keys_compose_cyr_g[],
+-  keys_compose_cyr_k[], keys_dialer[], keys_index[];
++  keys_compose_cyr_k[], keys_dialer[], keys_index[], keys_dipper[], keys_dipperfn[];
+ 
+ static struct layout layouts[NumLayouts] = {
+   [Full] = {keys_full, "latin", "full", true}, // second parameter is the keymap name
+@@ -142,6 +163,8 @@
+   [ComposeCyrK] = {keys_compose_cyr_k, "cyrillic"},
+ 
+   [Index] = {keys_index,"latin","index", false},
++  [Dipper] = {keys_dipper, "latin", "dipper", true},
++  [DipperFn] = {keys_dipperfn, "latin", "dipperfn", false},
+ };
+ 
+ /* key layouts
+@@ -172,6 +195,130 @@
+  *
+  * - layout: layout to switch to when key is pressed
+  */
++/* Mi 8 terminal layout. Tap: the label; hold 400 ms: the small character in the corner.
++ * Esc Tab Ctrl Alt ^C ^D ^Z ^R ^A Fn / shell symbols / numbers / letters / pages, arrows, space, Enter.
++ * Scheme numbers: SCHEME_* above. */
++static struct key keys_dipper[] = {
++  {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = SCHEME_TOP},
++  {"Tab", "Tab", 1.0, Code, KEY_TAB, .scheme = SCHEME_TOP},
++  {"Ctrl", "Ctrl", 1.0, Mod, Ctrl, .scheme = SCHEME_TOP},
++  {"Alt", "Alt", 1.0, Mod, Alt, .scheme = SCHEME_TOP},
++  {"^C", "^C", 1.0, Code, KEY_C, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^D", "^D", 1.0, Code, KEY_D, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^Z", "^Z", 1.0, Code, KEY_Z, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^R", "^R", 1.0, Code, KEY_R, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^A", "^A", 1.0, Code, KEY_A, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"Fn", "Fn", 1.0, Layout, 0, &layouts[DipperFn], .scheme = SCHEME_TOP},
++  {"", "", 0.0, EndRow},
++  {"~", "~", 1.0, Code, KEY_GRAVE, .code_mod = Shift, .reset_mod = true, .hold_label = "`", .hold_code = KEY_GRAVE, .scheme = SCHEME_SYMBOLS},
++  {"|", "|", 1.0, Code, KEY_BACKSLASH, .code_mod = Shift, .reset_mod = true, .hold_label = "!", .hold_code = KEY_1, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {"/", "/", 1.0, Code, KEY_SLASH, .hold_label = "?", .hold_code = KEY_SLASH, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {"\\", "\\", 1.0, Code, KEY_BACKSLASH, .hold_label = "^", .hold_code = KEY_6, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {"-", "-", 1.0, Code, KEY_MINUS, .hold_label = "_", .hold_code = KEY_MINUS, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {"$", "$", 1.0, Code, KEY_4, .code_mod = Shift, .reset_mod = true, .hold_label = "#", .hold_code = KEY_3, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {"&", "&", 1.0, Code, KEY_7, .code_mod = Shift, .reset_mod = true, .hold_label = "@", .hold_code = KEY_2, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {">", ">", 1.0, Code, KEY_DOT, .code_mod = Shift, .reset_mod = true, .hold_label = "<", .hold_code = KEY_COMMA, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {"\"", "\"", 1.0, Code, KEY_APOSTROPHE, .code_mod = Shift, .reset_mod = true, .hold_label = "'", .hold_code = KEY_APOSTROPHE, .scheme = SCHEME_SYMBOLS},
++  {";", ";", 1.0, Code, KEY_SEMICOLON, .hold_label = ":", .hold_code = KEY_SEMICOLON, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {",", "<", 1.0, Code, KEY_COMMA, .hold_label = "<", .hold_code = KEY_COMMA, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {".", ">", 1.0, Code, KEY_DOT, .hold_label = ">", .hold_code = KEY_DOT, .hold_mod = Shift, .scheme = SCHEME_SYMBOLS},
++  {"", "", 0.0, EndRow},
++  {"1", "!", 1.0, Code, KEY_1, .hold_label = "!", .hold_code = KEY_1, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"2", "@", 1.0, Code, KEY_2, .hold_label = "@", .hold_code = KEY_2, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"3", "#", 1.0, Code, KEY_3, .hold_label = "#", .hold_code = KEY_3, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"4", "$", 1.0, Code, KEY_4, .hold_label = "$", .hold_code = KEY_4, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"5", "%", 1.0, Code, KEY_5, .hold_label = "%", .hold_code = KEY_5, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"6", "^", 1.0, Code, KEY_6, .hold_label = "^", .hold_code = KEY_6, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"7", "&", 1.0, Code, KEY_7, .hold_label = "&", .hold_code = KEY_7, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"8", "*", 1.0, Code, KEY_8, .hold_label = "*", .hold_code = KEY_8, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"9", "(", 1.0, Code, KEY_9, .hold_label = "(", .hold_code = KEY_9, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"0", ")", 1.0, Code, KEY_0, .hold_label = ")", .hold_code = KEY_0, .hold_mod = Shift, .scheme = SCHEME_NUMBERS},
++  {"", "", 0.0, EndRow},
++  {"q", "Q", 1.0, Code, KEY_Q, .hold_label = "%", .hold_code = KEY_5, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"w", "W", 1.0, Code, KEY_W, .hold_label = "\\", .hold_code = KEY_BACKSLASH, .scheme = SCHEME_LETTERS},
++  {"e", "E", 1.0, Code, KEY_E, .hold_label = "|", .hold_code = KEY_BACKSLASH, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"r", "R", 1.0, Code, KEY_R, .hold_label = "=", .hold_code = KEY_EQUAL, .scheme = SCHEME_LETTERS},
++  {"t", "T", 1.0, Code, KEY_T, .hold_label = "[", .hold_code = KEY_LEFTBRACE, .scheme = SCHEME_LETTERS},
++  {"y", "Y", 1.0, Code, KEY_Y, .hold_label = "]", .hold_code = KEY_RIGHTBRACE, .scheme = SCHEME_LETTERS},
++  {"u", "U", 1.0, Code, KEY_U, .hold_label = "<", .hold_code = KEY_COMMA, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"i", "I", 1.0, Code, KEY_I, .hold_label = ">", .hold_code = KEY_DOT, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"o", "O", 1.0, Code, KEY_O, .hold_label = "{", .hold_code = KEY_LEFTBRACE, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"p", "P", 1.0, Code, KEY_P, .hold_label = "}", .hold_code = KEY_RIGHTBRACE, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"", "", 0.0, EndRow},
++  {"", "", 0.5, Pad},
++  {"a", "A", 1.0, Code, KEY_A, .hold_label = "@", .hold_code = KEY_2, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"s", "S", 1.0, Code, KEY_S, .hold_label = "#", .hold_code = KEY_3, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"d", "D", 1.0, Code, KEY_D, .hold_label = "&", .hold_code = KEY_7, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"f", "F", 1.0, Code, KEY_F, .hold_label = "*", .hold_code = KEY_8, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"g", "G", 1.0, Code, KEY_G, .hold_label = "-", .hold_code = KEY_MINUS, .scheme = SCHEME_LETTERS},
++  {"h", "H", 1.0, Code, KEY_H, .hold_label = "+", .hold_code = KEY_EQUAL, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"j", "J", 1.0, Code, KEY_J, .hold_label = "=", .hold_code = KEY_EQUAL, .scheme = SCHEME_LETTERS},
++  {"k", "K", 1.0, Code, KEY_K, .hold_label = "(", .hold_code = KEY_9, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"l", "L", 1.0, Code, KEY_L, .hold_label = ")", .hold_code = KEY_0, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"", "", 0.5, Pad},
++  {"", "", 0.0, EndRow},
++  {"⇧", "⇫", 1.5, Mod, Shift, .scheme = SCHEME_CONTROL},
++  {"z", "Z", 1.0, Code, KEY_Z, .hold_label = "_", .hold_code = KEY_MINUS, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"x", "X", 1.0, Code, KEY_X, .hold_label = "$", .hold_code = KEY_4, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"c", "C", 1.0, Code, KEY_C, .hold_label = "\"", .hold_code = KEY_APOSTROPHE, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"v", "V", 1.0, Code, KEY_V, .hold_label = "'", .hold_code = KEY_APOSTROPHE, .scheme = SCHEME_LETTERS},
++  {"b", "B", 1.0, Code, KEY_B, .hold_label = ":", .hold_code = KEY_SEMICOLON, .hold_mod = Shift, .scheme = SCHEME_LETTERS},
++  {"n", "N", 1.0, Code, KEY_N, .hold_label = ";", .hold_code = KEY_SEMICOLON, .scheme = SCHEME_LETTERS},
++  {"m", "M", 1.0, Code, KEY_M, .hold_label = "/", .hold_code = KEY_SLASH, .scheme = SCHEME_LETTERS},
++  {"⌫", "⌫", 1.5, Code, KEY_BACKSPACE, .scheme = SCHEME_BACKSPACE},
++  {"", "", 0.0, EndRow},
++  {"⌨͕", "⌨͔", 1.0, NextLayer, .scheme = SCHEME_BOTTOM},
++  {"←", "Home", 1.0, Code, KEY_LEFT, .shift_code = KEY_HOME, .scheme = SCHEME_BOTTOM},
++  {"→", "End", 1.0, Code, KEY_RIGHT, .shift_code = KEY_END, .scheme = SCHEME_BOTTOM},
++  {"", "", 3.5, Code, KEY_SPACE, .scheme = SCHEME_SPACE},
++  {"↑", "PgUp", 1.0, Code, KEY_UP, .shift_code = KEY_PAGEUP, .scheme = SCHEME_BOTTOM},
++  {"↓", "PgDn", 1.0, Code, KEY_DOWN, .shift_code = KEY_PAGEDOWN, .scheme = SCHEME_BOTTOM},
++  {"↵", "↵", 1.5, Code, KEY_ENTER, .scheme = SCHEME_ENTER},
++
++  /* end of layout */
++  {"", "", 0.0, Last},
++};
++
++/* Mi 8 Fn page: F1-F12, Home End PgUp PgDn Ins Del, more Ctrl shortcuts. Abc goes back. */
++static struct key keys_dipperfn[] = {
++  {"F1", "F1", 1.0, Code, KEY_F1, .scheme = SCHEME_FKEYS},
++  {"F2", "F2", 1.0, Code, KEY_F2, .scheme = SCHEME_FKEYS},
++  {"F3", "F3", 1.0, Code, KEY_F3, .scheme = SCHEME_FKEYS},
++  {"F4", "F4", 1.0, Code, KEY_F4, .scheme = SCHEME_FKEYS},
++  {"F5", "F5", 1.0, Code, KEY_F5, .scheme = SCHEME_FKEYS},
++  {"F6", "F6", 1.0, Code, KEY_F6, .scheme = SCHEME_FKEYS},
++  {"", "", 0.0, EndRow},
++  {"F7", "F7", 1.0, Code, KEY_F7, .scheme = SCHEME_FKEYS},
++  {"F8", "F8", 1.0, Code, KEY_F8, .scheme = SCHEME_FKEYS},
++  {"F9", "F9", 1.0, Code, KEY_F9, .scheme = SCHEME_FKEYS},
++  {"F10", "F10", 1.0, Code, KEY_F10, .scheme = SCHEME_FKEYS},
++  {"F11", "F11", 1.0, Code, KEY_F11, .scheme = SCHEME_FKEYS},
++  {"F12", "F12", 1.0, Code, KEY_F12, .scheme = SCHEME_FKEYS},
++  {"", "", 0.0, EndRow},
++  {"Home", "Home", 1.0, Code, KEY_HOME, .scheme = SCHEME_CONTROL},
++  {"End", "End", 1.0, Code, KEY_END, .scheme = SCHEME_CONTROL},
++  {"PgUp", "PgUp", 1.0, Code, KEY_PAGEUP, .scheme = SCHEME_CONTROL},
++  {"PgDn", "PgDn", 1.0, Code, KEY_PAGEDOWN, .scheme = SCHEME_CONTROL},
++  {"Ins", "Ins", 1.0, Code, KEY_INSERT, .scheme = SCHEME_CONTROL},
++  {"Del", "Del", 1.0, Code, KEY_DELETE, .scheme = SCHEME_CONTROL},
++  {"", "", 0.0, EndRow},
++  {"^L", "^L", 1.0, Code, KEY_L, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^W", "^W", 1.0, Code, KEY_W, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^U", "^U", 1.0, Code, KEY_U, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^E", "^E", 1.0, Code, KEY_E, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^K", "^K", 1.0, Code, KEY_K, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"^B", "^B", 1.0, Code, KEY_B, .code_mod = Ctrl, .reset_mod = true, .scheme = SCHEME_SHORTCUTS},
++  {"", "", 0.0, EndRow},
++  {"Abc", "Abc", 1.5, BackLayer, .scheme = SCHEME_CONTROL},
++  {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = SCHEME_CONTROL},
++  {"Tab", "Tab", 1.0, Code, KEY_TAB, .scheme = SCHEME_CONTROL},
++  {"⌫", "⌫", 1.0, Code, KEY_BACKSPACE, .scheme = SCHEME_BACKSPACE},
++  {"↵", "↵", 1.5, Code, KEY_ENTER, .scheme = SCHEME_ENTER},
++
++  /* end of layout */
++  {"", "", 0.0, Last},
++};
++
+ static struct key keys_full[] = {
+   {"Esc", "Esc", 1.0, Code, KEY_ESC, .scheme = 1},
+   {"Ctr", "Ctr", 1.0, Mod, Ctrl, .scheme = 1},
+--- a/config.mobintl.h	2026-12-18 01:59:10.415191218 +0200
++++ b/config.mobintl.h	2026-12-18 02:15:44.873235215 +0200
+@@ -1,48 +1,64 @@
+ #ifndef config_h_INCLUDED
+ #define config_h_INCLUDED
+ 
+-#define DEFAULT_FONT "Sans 14"
+-#define DEFAULT_ROUNDING 5
++/* Mi 8: dark Gboard look. Every colour can be changed at run time with --colors FILE. */
++#define DEFAULT_FONT "Droid Sans 13"
++#define DEFAULT_ROUNDING 7
+ #define SHIFT_SPACE_IS_TAB
+ static const int transparency = 255;
+ 
+-struct clr_scheme schemes[] = {
+-{
+-  /* colors */
+-  .bg = {.bgra = {15, 15, 15, transparency}},
+-  .fg = {.bgra = {45, 45, 45, transparency}},
+-  .high = {.bgra = {100, 100, 100, transparency}},
+-  .swipe = {.bgra = {100, 255, 100, 64}},
+-  .text = {.color = UINT32_MAX},
+-  .text_press = {.color = UINT32_MAX},
+-  .text_swipe = {.color = UINT32_MAX},
+-  .font = DEFAULT_FONT,
+-  .rounding = DEFAULT_ROUNDING,
+-},
+-{
+-  /* colors */
+-  .bg = {.bgra = {15, 15, 15, transparency}},
+-  .fg = {.bgra = {32, 32, 32, transparency}},
+-  .high = {.bgra = {100, 100, 100, transparency}},
+-  .swipe = {.bgra = {100, 255, 100, 64}},
+-  .text_press = {.color = UINT32_MAX},
+-  .text_swipe = {.color = UINT32_MAX},
+-  .text = {.color = UINT32_MAX},
+-  .font = DEFAULT_FONT,
+-  .rounding = DEFAULT_ROUNDING,
+-}
++/* Colour groups SCHEME_*: see layout.mobintl.h. Room for colours of single keys, made from their
++ * group when --colors names a key. */
++#define MAX_SCHEMES 96
++#define DIPPER_SCHEMES
++
++/* RRGGBB -> {.bgra = {B, G, R, A}} */
++#define RGB(c) {.bgra = {(c) & 0xff, ((c) >> 8) & 0xff, ((c) >> 16) & 0xff, transparency}}
++#define SCHEME(KEY, TEXT, PRESS, TEXT_PRESS) { \
++  .bg = RGB(0x202124), .fg = RGB(KEY), .high = RGB(PRESS), \
++  .swipe = {.bgra = {100, 255, 100, 64}}, \
++  .text = RGB(TEXT), .text_press = RGB(TEXT_PRESS), .text_swipe = RGB(TEXT), \
++  .font = DEFAULT_FONT, .rounding = DEFAULT_ROUNDING }
++
++struct clr_scheme schemes[MAX_SCHEMES] = {
++  [SCHEME_LETTERS]   = SCHEME(0x3c4043, 0xe8eaed, 0x5f6368, 0xffffff),
++  [SCHEME_CONTROL]   = SCHEME(0x2d2f33, 0xbdc1c6, 0x8ab4f8, 0x202124),
++  [SCHEME_NUMBERS]   = SCHEME(0x4a4363, 0xe8eaed, 0x5f6368, 0xffffff),
++  [SCHEME_SYMBOLS]   = SCHEME(0x3c4043, 0xe8eaed, 0x5f6368, 0xffffff),
++  [SCHEME_FKEYS]     = SCHEME(0x2d2f33, 0xbdc1c6, 0x5f6368, 0xffffff),
++  [SCHEME_ENTER]     = SCHEME(0x8ab4f8, 0x202124, 0xaecbfa, 0x202124),
++  [SCHEME_BACKSPACE] = SCHEME(0x5e3f4a, 0xe8eaed, 0x7a5262, 0xffffff),
++  [SCHEME_SPACE]     = SCHEME(0x3c4043, 0xe8eaed, 0x5f6368, 0xffffff),
++  [SCHEME_SHORTCUTS] = SCHEME(0x2d2f33, 0x8ab4f8, 0x8ab4f8, 0x202124),
++  /* a key held long enough for its second character: the pressed colours are used */
++  [SCHEME_HELD]      = SCHEME(0xaecbfa, 0x202124, 0xaecbfa, 0x202124),
++  [SCHEME_TOP]       = SCHEME(0x2d2f33, 0xbdc1c6, 0x8ab4f8, 0x202124),
++  [SCHEME_BOTTOM]    = SCHEME(0x2d2f33, 0xbdc1c6, 0x8ab4f8, 0x202124),
++};
++/* Top row (Esc Tab Ctrl Alt ^C..^A Fn): smaller font, in % */
++#define TOP_ROW_FONT_PERCENT 80
++/* Bottom row (page key, arrows, Enter) */
++#define BOTTOM_ROW_FONT_PERCENT 80
++static const int scheme_font_percent[SCHEME_COUNT] = {
++  [SCHEME_TOP] = TOP_ROW_FONT_PERCENT,
++  [SCHEME_SHORTCUTS] = TOP_ROW_FONT_PERCENT,
++  [SCHEME_BOTTOM] = BOTTOM_ROW_FONT_PERCENT,
++  [SCHEME_ENTER] = BOTTOM_ROW_FONT_PERCENT,
+ };
++static int nschemes = SCHEME_COUNT;
+ 
+ /* layers is an ordered list of layouts, used to cycle through */
+ static enum layout_id layers[] = {
+-  Full, // First layout is the default layout on startup
++  Dipper, // First layout is the default layout on startup
++  Emoji,
+   Special,
+   NumLayouts // signals the last item, may not be omitted
+ };
+ 
+ /* layers is an ordered list of layouts, used to cycle through */
+ static enum layout_id landscape_layers[] = {
+-  Landscape, // First layout is the default layout on startup
++  Dipper,
++  Emoji,
+   LandscapeSpecial,
+   NumLayouts // signals the last item, may not be omitted
+ };
