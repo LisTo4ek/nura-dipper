@@ -49,6 +49,7 @@ Full steps: [install](../docs/dipper/install.md). Never use Xiaomi's `flash_all_
 - [Stability on long uptime](../docs/dipper/stability.md)
 - [Hardware quirks](../docs/dipper/quirks.md)
 - [Updating to a newer Nura](../docs/dipper/updating.md)
+- Branch `nura-dipper-console`: [screen console](../docs/dipper/console.md), [server helpers](../docs/dipper/tools.md)
 
 ## Licence
 
