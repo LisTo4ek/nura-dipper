@@ -12,7 +12,7 @@ The patches change Linux kernel files and are GPL-2.0 like those files.
 | `ath10k-wcn3990-vht.patch` | Advertise 802.11ac (VHT) rates on WCN3990; without it 5 GHz stays at 802.11n | [pmos-polaris-fixes](https://github.com/2114460639/pmos-polaris-fixes) `polaris-wifi-vht.patch` |
 | `mac80211-sta-destroy-nowarn.patch` | Silence a harmless warning on Wi-Fi disconnect | debian-polaris `polaris-sta-destroy-nowarn.patch` |
 | `fbcon-scrollback.patch` | Scrollback on the text console | [debian-dipper](https://github.com/2114460639/debian-dipper) |
-| `dipper.patch` | Mi 8 device tree | debian-dipper; imports David Heidelberg's "[PATCH v2 0/2] Introduce support for Xiaomi Mi 8", with fixes. Here: `tz_mem` reservation restored (the hang fix, see [stability.md](stability.md)) |
+| `dipper.patch` | Mi 8 device tree | debian-dipper; imports David Heidelberg's "[PATCH v2 0/2] Introduce support for Xiaomi Mi 8", with fixes. Here: `tz_mem` reservation restored (the hang fix, see [stability.md](stability.md)), vibration motor enabled (PMI8998 haptics, settings as on the Poco F1) |
 | `dipper-stmfts5-scan-mode.patch` | Touch controller (ST FTS5) starts scanning reliably after a cold boot | debian-dipper |
 | `dipper-panel.patch` | Samsung EA8074 panel driver | debian-dipper |
 | `dipper-panel-top-margin.patch` | `panel_samsung_ea8074.top_margin=<rows>`: picture starts below the notch | this repository |
