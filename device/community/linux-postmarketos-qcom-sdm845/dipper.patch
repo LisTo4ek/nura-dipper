@@ -45,7 +45,7 @@ diff -Naur a/arch/arm64/boot/dts/qcom/Makefile b/arch/arm64/boot/dts/qcom/Makefi
 diff -Naur a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi
 --- a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi	1970-01-01 08:00:00.000000000 +0800
 +++ b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi	2026-10-07 05:04:54.686437776 +0800
-@@ -0,0 +1,841 @@
+@@ -0,0 +1,848 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Xiaomi Mi 8 family common device tree source.
@@ -498,6 +498,13 @@ diff -Naur a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi b/arch/ar
 +&pmi8998_fg {
 +	power-supplies = <&pmi8998_charger>;
 +	monitored-battery = <&battery>;
++
++	status = "okay";
++};
++
++/* Vibration motor, same LRA settings as Poco F1 (beryllium) */
++&pmi8998_haptics {
++	qcom,wave-play-rate-us = <4878>;
 +
 +	status = "okay";
 +};
