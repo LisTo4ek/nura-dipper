@@ -1,6 +1,6 @@
 #!/bin/sh
 # Change the on-screen keyboard (screen console). No rebuild needed; survives restarts.
-#   dipper-keyboard                     show size and gap
+#   dipper-keyboard                     show the settings
 #   sudo dipper-keyboard 40             height: 40% of the screen (15-60)
 #   sudo dipper-keyboard 40 3           ... and the gap around each key (0-10)
 #   sudo dipper-keyboard reset          size back to the default
@@ -10,21 +10,27 @@
 #   sudo dipper-keyboard color enter 2980b9            key colour of one key or group
 #   sudo dipper-keyboard color f5 803030 ffffff        ... and its text (then: pressed, pressed text)
 #   sudo dipper-keyboard color enter reset             back to the default ("color reset": all)
+#   sudo dipper-keyboard vibrate off    key-press buzz off ("on": back on)
+#   sudo dipper-keyboard vibrate 30 25  ... buzz strength in % (5-100) and length in ms (5-100)
 # Keys: a-z 0-9 f1-f12 esc tab ctrl alt shift up down left right enter space backspace tilde ...
 # Groups: all letters numbers symbols fkeys control enter backspace space shortcuts. Also: background pressed active
 DIR=/etc/dipper-wl
 CONF=$DIR/keyboard.conf COLORS=$DIR/keyboard-colors.conf
-usage() { sed -n '3,15s/^# *//p' "$0"; exit "$1"; }
+usage() { sed -n '3,17s/^# *//p' "$0"; exit "$1"; }
 range() { case $1 in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
-setting() { (HEIGHT_PERCENT=36 GAP=2 TOP_FONT=65 BOTTOM_FONT=65; [ -r $CONF ] && . $CONF; eval echo "\$$1"); }
+setting() { (HEIGHT_PERCENT=36 GAP=2 TOP_FONT=65 BOTTOM_FONT=65 VIBRATE=on VIBRATE_STRENGTH=30 VIBRATE_MS=25; [ -r $CONF ] && . $CONF; eval echo "\$$1"); }
 # Store one setting, keep the others that were changed before
 save() { k=$1 v=$2; touch $CONF; sed -i "/^$k=/d" $CONF; echo "$k=$v" >> $CONF; }
 root() { [ "$(id -u)" = 0 ] || { echo "Use: sudo dipper-keyboard $*" >&2; exit 1; }; }
+show() {
+	echo "height $(setting HEIGHT_PERCENT)%, gap $(setting GAP), top row font $(setting TOP_FONT)%, bottom row font $(setting BOTTOM_FONT)%"
+	if [ "$(setting VIBRATE)" = on ]; then echo "buzz $(setting VIBRATE_STRENGTH)%, $(setting VIBRATE_MS) ms"; else echo "buzz off"; fi
+}
 # The keyboard's start loop picks the new settings up
 apply() { pkill -x wvkbd-mobintl; sleep 2; pgrep -x wvkbd-mobintl >/dev/null || echo "The keyboard is not running (screen console off?)." >&2; }
 
 case ${1:-} in
-'') echo "height $(setting HEIGHT_PERCENT)%, gap $(setting GAP), top row font $(setting TOP_FONT)%, bottom row font $(setting BOTTOM_FONT)%"; exit 0 ;;
+'') show; exit 0 ;;
 -h|--help) usage 0 ;;
 colors) grep -v '^#' $COLORS 2>/dev/null | grep . || echo "Built-in colours (no changes)."; exit 0 ;;
 color)
@@ -58,10 +64,20 @@ top-font)
 bottom-font)
 	range "${2:-}" 30 150 || usage 1 >&2
 	root "$@"; save BOTTOM_FONT "$2" ;;
+vibrate)
+	case ${2:-} in
+	on|off) [ $# -eq 2 ] || usage 1 >&2; root "$@"; save VIBRATE "$2" ;;
+	*)
+		range "${2:-}" 5 100 && range "${3:-$(setting VIBRATE_MS)}" 5 100 || usage 1 >&2
+		root "$@"
+		save VIBRATE on; save VIBRATE_STRENGTH "$2"; save VIBRATE_MS "${3:-$(setting VIBRATE_MS)}"
+		# a sample of the new buzz
+		dipper-buzz -1 -s "$2" -t "${3:-$(setting VIBRATE_MS)}" 2>/dev/null ;;
+	esac ;;
 *)
 	range "$1" 15 60 && range "${2:-$(setting GAP)}" 0 10 || usage 1 >&2
 	root "$@"
 	g=${2:-$(setting GAP)}; save HEIGHT_PERCENT "$1"; save GAP "$g" ;;
 esac
 apply
-echo "height $(setting HEIGHT_PERCENT)%, gap $(setting GAP), top row font $(setting TOP_FONT)%, bottom row font $(setting BOTTOM_FONT)%"
+show

@@ -39,17 +39,23 @@ PC stops answering (see [quirks.md](quirks.md)).
 
 [wvkbd](https://git.sr.ht/~proycon/wvkbd) with patches in `temp/wvkbd`: a 7-row terminal layout (Esc, Tab, Ctrl,
 F-keys, arrows, `^C`-style shortcuts), colours per key group, gaps and round corners, long press for a second
-character, a round pop-up above the pressed key.
+character, a round pop-up above the pressed key, a short buzz for every typed key.
 
 ```sh
 dipper-keyboard                       # current settings
 sudo dipper-keyboard 36 2             # height 36 % of the screen, 2 px gap
 sudo dipper-keyboard top-font 65      # top row font size in % of the others (also bottom-font)
 sudo dipper-keyboard color enter 2980b9      # colour of a key or group; dipper-keyboard colors lists them
+sudo dipper-keyboard vibrate 30 25    # buzz strength in %, length in ms; vibrate off / vibrate on
 sudo dipper-keyboard reset
 ```
 
 The keyboard height is rounded so that a whole number of terminal lines fits above it.
+
+The buzz needs kernel r106 or newer (vibration motor in the device tree). wvkbd prints every typed key (`-o`)
+into `dipper-buzz`, which plays a short effect on `/dev/input/vibrator`. Shift, Ctrl, Alt, the layout keys and
+Ctrl combinations stay silent: wvkbd does not print them. `dipper-buzz -1` buzzes once, for scripts and alerts
+(`-s` strength in %, `-t` length in ms).
 
 ## Files
 
@@ -57,6 +63,7 @@ The keyboard height is rounded so that a whole number of terminal lines fits abo
   `tmux.conf`, `status`, `screen`, `idle`, `keyboard`, `keyboard-colors.conf`, `terminal-loop`.
 - `dipper-wl.service`: sway on tty7 as `user`.
 - `/usr/lib/udev/rules.d/90-dipper-backlight.rules`: brightness writable for the `wheel` group.
+- `/usr/lib/udev/rules.d/90-dipper-vibrator.rules`: the vibration motor as `/dev/input/vibrator` for the `wheel` group.
 
 ## The tty console (fallback)
 
