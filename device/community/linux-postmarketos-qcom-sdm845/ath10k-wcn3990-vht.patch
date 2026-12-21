@@ -1,6 +1,8 @@
+diff --git a/drivers/net/wireless/ath/ath10k/mac.c b/drivers/net/wireless/ath/ath10k/mac.c
+index 8e604697d..7517d2c0d 100644
 --- a/drivers/net/wireless/ath/ath10k/mac.c
 +++ b/drivers/net/wireless/ath/ath10k/mac.c
-@@ -5031,6 +5031,9 @@
+@@ -5031,6 +5031,9 @@ static void ath10k_mac_setup_ht_vht_cap(struct ath10k *ar)
  		band = &ar->mac.sbands[NL80211_BAND_5GHZ];
  		band->ht_cap = ht_cap;
  		band->vht_cap = vht_cap;

@@ -1,36 +1,135 @@
 diff -Naur a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
---- a/drivers/gpu/drm/panel/Kconfig	2026-10-07 04:34:42.782448351 +0800
-+++ b/drivers/gpu/drm/panel/Kconfig	2026-10-07 04:35:01.998448239 +0800
-@@ -862,6 +862,15 @@
+diff --git a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi
+index 4c76f3094..1fad9cfd6 100644
+--- a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi
++++ b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi
+@@ -261,6 +261,7 @@ vreg_s7a_1p025: smps7 {
+ 			regulator-max-microvolt = <1028000>;
+ 		};
+ 
++		vdda_mipi_dsi0_pll:
+ 		vreg_l1a_0p875: ldo1 {
+ 			regulator-min-microvolt = <880000>;
+ 			regulator-max-microvolt = <880000>;
+@@ -336,6 +337,7 @@ vreg_l25a_3p3: ldo25 {
+ 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
+ 		};
+ 
++		vdda_mipi_dsi0_1p2:
+ 		vreg_l26a_1p2: ldo26 {
+ 			regulator-min-microvolt = <1200000>;
+ 			regulator-max-microvolt = <1200000>;
+@@ -561,6 +563,20 @@ ts_int_sleep: ts-int-sleep-state {
+ 		input-enable;
+ 	};
+ 
++	sde_dsi_default: sde-dsi-default-state {
++		pins = "gpio6", "gpio10";
++		function = "gpio";
++		drive-strength = <8>;
++		bias-disable;
++	};
++
++	sde_dsi_sleep: sde-dsi-sleep-state {
++		pins = "gpio6", "gpio10";
++		function = "gpio";
++		drive-strength = <2>;
++		bias-pull-down;
++	};
++
+ 	ts_reset_default: ts-reset-default-state {
+ 		pins = "gpio32";
+ 		function = "gpio";
+@@ -854,3 +870,49 @@ &wcd9340 {
+ 	qcom,micbias3-microvolt = <2700000>;
+ 	qcom,micbias4-microvolt = <2700000>;
+ };
++
++&dispcc {
++	/* Enabled so the DRM/KMS display stack can drive the panel */
++	status = "okay";
++};
++
++&mdss {
++	status = "okay";
++};
++
++&mdss_dsi0 {
++	vdda-supply = <&vdda_mipi_dsi0_1p2>;
++	status = "okay";
++
++	display_panel: panel@0 {
++		compatible = "samsung,ea8074";
++		#address-cells = <1>;
++		#size-cells = <0>;
++		reg = <0>;
++
++		reset-gpios = <&tlmm 6 GPIO_ACTIVE_LOW>;
++
++		vddio-supply = <&vreg_panel_vddio>;
++		vci-supply = <&vreg_panel_vci>;
++
++		pinctrl-names = "default", "sleep";
++		pinctrl-0 = <&sde_dsi_default>;
++		pinctrl-1 = <&sde_dsi_sleep>;
++
++		port {
++			panel_in: endpoint {
++				remote-endpoint = <&mdss_dsi0_out>;
++			};
++		};
++	};
++};
++
++&mdss_dsi0_out {
++	remote-endpoint = <&panel_in>;
++	data-lanes = <0 1 2 3>;
++};
++
++&mdss_dsi0_phy {
++	vdds-supply = <&vdda_mipi_dsi0_pll>;
++	status = "okay";
++};
+diff --git a/drivers/gpu/drm/panel/Kconfig b/drivers/gpu/drm/panel/Kconfig
+index 8faa6b992..00667b891 100644
+--- a/drivers/gpu/drm/panel/Kconfig
++++ b/drivers/gpu/drm/panel/Kconfig
+@@ -960,6 +960,18 @@ config DRM_PANEL_SAMSUNG_DB7430
  	  DB7430 DPI display controller used in such devices as the
  	  LMS397KF04 480x800 DPI panel.
  
 +config DRM_PANEL_SAMSUNG_EA8074
 +	tristate "Samsung EA8074 DSI cmd mode panels"
-+	depends on OF && GPIOLIB
++	depends on GPIOLIB
++	depends on OF
++	depends on DRM_MIPI_DSI
++	depends on BACKLIGHT_CLASS_DEVICE
 +	help
 +	  Say Y or M here if you want to enable support for the Samsung AMOLED
 +	  command mode panels found in the Xiaomi Mi 8 smartphones.
 +
 +	  The panels are 2248x1080@60Hz respectively
 +
- config DRM_PANEL_SAMSUNG_EA8076
- 	tristate "Samsung EA8076 DSI cmd mode panels"
- 	depends on OF && GPIOLIB
-diff -Naur a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
---- a/drivers/gpu/drm/panel/Makefile	2026-10-07 04:34:42.782448351 +0800
-+++ b/drivers/gpu/drm/panel/Makefile	2026-10-07 04:35:01.998448239 +0800
-@@ -83,6 +83,7 @@
+ config DRM_PANEL_SAMSUNG_LD9040
+ 	tristate "Samsung LD9040 RGB/SPI panel"
+ 	depends on OF && SPI
+diff --git a/drivers/gpu/drm/panel/Makefile b/drivers/gpu/drm/panel/Makefile
+index 39564bd77..8b0bd4bd1 100644
+--- a/drivers/gpu/drm/panel/Makefile
++++ b/drivers/gpu/drm/panel/Makefile
+@@ -91,6 +91,7 @@ obj-$(CONFIG_DRM_PANEL_SAMSUNG_AMS581VF01) += panel-samsung-ams581vf01.o
  obj-$(CONFIG_DRM_PANEL_SAMSUNG_AMS639RQ08) += panel-samsung-ams639rq08.o
  obj-$(CONFIG_DRM_PANEL_SAMSUNG_ATNA33XC20) += panel-samsung-atna33xc20.o
  obj-$(CONFIG_DRM_PANEL_SAMSUNG_DB7430) += panel-samsung-db7430.o
 +obj-$(CONFIG_DRM_PANEL_SAMSUNG_EA8074) += panel-samsung-ea8074.o
- obj-$(CONFIG_DRM_PANEL_SAMSUNG_EA8076) += panel-samsung-ea8076.o
  obj-$(CONFIG_DRM_PANEL_SAMSUNG_LD9040) += panel-samsung-ld9040.o
  obj-$(CONFIG_DRM_PANEL_SAMSUNG_LTL106HL02) += panel-samsung-ltl106hl02.o
-diff -Naur a/drivers/gpu/drm/panel/panel-samsung-ea8074.c b/drivers/gpu/drm/panel/panel-samsung-ea8074.c
---- a/drivers/gpu/drm/panel/panel-samsung-ea8074.c	1970-01-01 08:00:00.000000000 +0800
-+++ b/drivers/gpu/drm/panel/panel-samsung-ea8074.c	2026-10-07 04:45:37.002444533 +0800
+ obj-$(CONFIG_DRM_PANEL_SAMSUNG_S6D16D0) += panel-samsung-s6d16d0.o
+diff --git a/drivers/gpu/drm/panel/panel-samsung-ea8074.c b/drivers/gpu/drm/panel/panel-samsung-ea8074.c
+new file mode 100644
+index 000000000..71457453e
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-samsung-ea8074.c
 @@ -0,0 +1,301 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +// Copyright (c) 2026 The postmarketOS community
@@ -258,9 +357,11 @@ diff -Naur a/drivers/gpu/drm/panel/panel-samsung-ea8074.c b/drivers/gpu/drm/pane
 +	struct samsung_ea8074 *ctx;
 +	int ret;
 +
-+	ctx = devm_kzalloc(dev, sizeof(*ctx), GFP_KERNEL);
-+	if (!ctx)
-+		return -ENOMEM;
++	ctx = devm_drm_panel_alloc(dev, struct samsung_ea8074, panel,
++				   &samsung_ea8074_panel_funcs,
++				   DRM_MODE_CONNECTOR_DSI);
++	if (IS_ERR(ctx))
++		return PTR_ERR(ctx);
 +
 +	ret = devm_regulator_bulk_get_const(dev,
 +					    ARRAY_SIZE(samsung_ea8074_supplies),
@@ -282,8 +383,6 @@ diff -Naur a/drivers/gpu/drm/panel/panel-samsung-ea8074.c b/drivers/gpu/drm/pane
 +	dsi->mode_flags = MIPI_DSI_MODE_VIDEO_BURST |
 +			  MIPI_DSI_CLOCK_NON_CONTINUOUS | MIPI_DSI_MODE_LPM;
 +
-+	drm_panel_init(&ctx->panel, dev, &samsung_ea8074_panel_funcs,
-+		       DRM_MODE_CONNECTOR_DSI);
 +	ctx->panel.prepare_prev_first = true;
 +
 +	ctx->panel.backlight = samsung_ea8074_create_backlight(dsi);
@@ -333,93 +432,3 @@ diff -Naur a/drivers/gpu/drm/panel/panel-samsung-ea8074.c b/drivers/gpu/drm/pane
 +MODULE_AUTHOR("postmarketOS community");
 +MODULE_DESCRIPTION("DRM driver for samsung ea8074 notch fhd cmd dsi panel");
 +MODULE_LICENSE("GPL");
-diff -Naur a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi
---- a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi	2026-10-07 04:34:42.794448351 +0800
-+++ b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi	2026-10-07 04:35:21.626448125 +0800
-@@ -260,6 +260,7 @@
- 			regulator-max-microvolt = <1028000>;
- 		};
- 
-+		vdda_mipi_dsi0_pll:
- 		vreg_l1a_0p875: ldo1 {
- 			regulator-min-microvolt = <880000>;
- 			regulator-max-microvolt = <880000>;
-@@ -335,6 +336,7 @@
- 			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
- 		};
- 
-+		vdda_mipi_dsi0_1p2:
- 		vreg_l26a_1p2: ldo26 {
- 			regulator-min-microvolt = <1200000>;
- 			regulator-max-microvolt = <1200000>;
-@@ -546,6 +548,20 @@
- 		input-enable;
- 	};
- 
-+	sde_dsi_default: sde-dsi-default-state {
-+		pins = "gpio6", "gpio10";
-+		function = "gpio";
-+		drive-strength = <8>;
-+		bias-disable;
-+	};
-+
-+	sde_dsi_sleep: sde-dsi-sleep-state {
-+		pins = "gpio6", "gpio10";
-+		function = "gpio";
-+		drive-strength = <2>;
-+		bias-pull-down;
-+	};
-+
- 	ts_reset_default: ts-reset-default-state {
- 		pins = "gpio32";
- 		function = "gpio";
-@@ -838,3 +854,49 @@
- 	qcom,micbias3-microvolt = <2700000>;
- 	qcom,micbias4-microvolt = <2700000>;
- };
-+
-+&dispcc {
-+	/* Enabled so the DRM/KMS display stack can drive the panel */
-+	status = "okay";
-+};
-+
-+&mdss {
-+	status = "okay";
-+};
-+
-+&mdss_dsi0 {
-+	vdda-supply = <&vdda_mipi_dsi0_1p2>;
-+	status = "okay";
-+
-+	display_panel: panel@0 {
-+		compatible = "samsung,ea8074";
-+		#address-cells = <1>;
-+		#size-cells = <0>;
-+		reg = <0>;
-+
-+		reset-gpios = <&tlmm 6 GPIO_ACTIVE_LOW>;
-+
-+		vddio-supply = <&vreg_panel_vddio>;
-+		vci-supply = <&vreg_panel_vci>;
-+
-+		pinctrl-names = "default", "sleep";
-+		pinctrl-0 = <&sde_dsi_default>;
-+		pinctrl-1 = <&sde_dsi_sleep>;
-+
-+		port {
-+			panel_in: endpoint {
-+				remote-endpoint = <&mdss_dsi0_out>;
-+			};
-+		};
-+	};
-+};
-+
-+&mdss_dsi0_out {
-+	remote-endpoint = <&panel_in>;
-+	data-lanes = <0 1 2 3>;
-+};
-+
-+&mdss_dsi0_phy {
-+	vdds-supply = <&vdda_mipi_dsi0_pll>;
-+	status = "okay";
-+};

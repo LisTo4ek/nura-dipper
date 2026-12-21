@@ -9,9 +9,11 @@ on-screen keyboard was invisible or flickered.
 
 Route mmap through fb_deferred_io like drm_fbdev_shmem does.
 ---
---- a/drivers/gpu/drm/msm/msm_fbdev.c	2026-12-16 20:25:23.530769481 +0200
-+++ b/drivers/gpu/drm/msm/msm_fbdev.c	2026-12-16 20:25:23.542769689 +0200
-@@ -29,12 +29,17 @@
+diff --git a/drivers/gpu/drm/msm/msm_fbdev.c b/drivers/gpu/drm/msm/msm_fbdev.c
+index dd6d6c507..2bf7b1fde 100644
+--- a/drivers/gpu/drm/msm/msm_fbdev.c
++++ b/drivers/gpu/drm/msm/msm_fbdev.c
+@@ -30,12 +30,17 @@ FB_GEN_DEFAULT_DEFERRED_SYSMEM_OPS(msm_fbdev,
  				   drm_fb_helper_damage_range,
  				   drm_fb_helper_damage_area)
  
@@ -32,15 +34,15 @@ Route mmap through fb_deferred_io like drm_fbdev_shmem does.
  }
  
  static void msm_fbdev_fb_destroy(struct fb_info *info)
-@@ -45,6 +50,7 @@
+@@ -45,6 +50,7 @@ static void msm_fbdev_fb_destroy(struct fb_info *info)
  
  	DBG();
  
 +	fb_deferred_io_cleanup(info);
  	drm_fb_helper_fini(helper);
  
- 	/* this will free the backing object */
-@@ -144,6 +150,14 @@
+ 	msm_gem_put_vaddr(bo);
+@@ -168,6 +174,14 @@ int msm_fbdev_driver_fbdev_probe(struct drm_fb_helper *helper,
  	fbi->fix.smem_start = paddr;
  	fbi->fix.smem_len = bo->size;
  
@@ -50,8 +52,17 @@ Route mmap through fb_deferred_io like drm_fbdev_shmem does.
 +	fbi->fbdefio = &helper->fbdefio;
 +	ret = fb_deferred_io_init(fbi);
 +	if (ret)
-+		goto fail;
++		goto err_msm_gem_put_vaddr;
 +
  	DBG("par=%p, %dx%d", fbi->par, fbi->var.xres, fbi->var.yres);
- 	DBG("allocated %dx%d fb", fb->width, fb->height);
+ 	DBG("allocated %dx%d fb", buffer->fb->width, buffer->fb->height);
  
+@@ -179,6 +193,8 @@ int msm_fbdev_driver_fbdev_probe(struct drm_fb_helper *helper,
+ 
+ 	return 0;
+ 
++err_msm_gem_put_vaddr:
++	msm_gem_put_vaddr(bo);
+ err_msm_gem_unpin:
+ 	msm_gem_unpin_iova(bo, priv->kms->vm);
+ 	msm_gem_vma_put(bo);

@@ -1,6 +1,8 @@
+diff --git a/drivers/video/fbdev/core/fbcon.c b/drivers/video/fbdev/core/fbcon.c
+index 9a5d50d69..563ad0264 100644
 --- a/drivers/video/fbdev/core/fbcon.c
 +++ b/drivers/video/fbdev/core/fbcon.c
-@@ -196,6 +196,46 @@
+@@ -195,6 +195,46 @@ static void fbcon_redraw_move(struct vc_data *vc, struct fbcon_display *p,
  static void fbcon_modechanged(struct fb_info *info);
  static void fbcon_set_all_vcs(struct fb_info *info);
  
@@ -47,7 +49,7 @@
  static struct device *fbcon_device;
  
  #ifdef CONFIG_FRAMEBUFFER_CONSOLE_ROTATION
-@@ -414,7 +454,7 @@
+@@ -413,7 +453,7 @@ static void fb_flashcursor(struct work_struct *work)
  
  	if (!vc || !con_is_visible(vc) ||
  	    fbcon_info_from_console(vc->vc_num) != info ||
@@ -56,7 +58,7 @@
  		console_unlock();
  		return;
  	}
-@@ -1233,6 +1273,8 @@
+@@ -1239,6 +1279,8 @@ static void fbcon_init(struct vc_data *vc, bool init)
  	}
  
  	par->p = &fb_display[fg_console];
@@ -65,7 +67,7 @@
  }
  
  static void fbcon_free_font(struct fbcon_display *p)
-@@ -1375,9 +1417,114 @@
+@@ -1382,9 +1424,114 @@ static void __fbcon_clear(struct vc_data *vc, unsigned int sy, unsigned int sx,
  		par->bitops->clear(vc, info, real_y(p, sy), sx, height, width, fg, bg);
  }
  
@@ -180,7 +182,7 @@
  	__fbcon_clear(vc, sy, sx, 1, width);
  }
  
-@@ -1388,6 +1535,7 @@
+@@ -1395,6 +1542,7 @@ static void fbcon_putcs(struct vc_data *vc, const u16 *s, unsigned int count,
  	struct fbcon_display *p = &fb_display[vc->vc_num];
  	struct fbcon_par *par = info->fbcon_par;
  
@@ -188,7 +190,7 @@
  	if (fbcon_is_active(vc, info))
  		par->bitops->putcs(vc, info, s, count, real_y(p, ypos), xpos,
  				   get_fg_color(vc, info, scr_readw(s)),
-@@ -1411,6 +1559,10 @@
+@@ -1418,6 +1566,10 @@ static void fbcon_cursor(struct vc_data *vc, bool enable)
  
  	par->cur_blink_jiffies = msecs_to_jiffies(vc->vc_cur_blink_ms);
  
@@ -199,7 +201,7 @@
  	if (!fbcon_is_active(vc, info) || vc->vc_deccm != 1)
  		return;
  
-@@ -1817,6 +1969,8 @@
+@@ -1823,6 +1975,8 @@ static void fbcon_bmove(struct vc_data *vc, int sy, int sx, int dy, int dx,
  	if (!width || !height)
  		return;
  
@@ -208,7 +210,7 @@
  	/*  Split blits that cross physical y_wrap case.
  	 *  Pathological case involves 4 blits, better to use recursive
  	 *  code rather than unrolled case
-@@ -1838,8 +1992,14 @@
+@@ -1844,8 +1998,14 @@ static bool fbcon_scroll(struct vc_data *vc, unsigned int t, unsigned int b,
  	if (!fbcon_is_active(vc, info))
  		return true;
  
@@ -223,7 +225,7 @@
  	/*
  	 * ++Geert: Only use ywrap/ypan if the console is in text mode
  	 * ++Andrew: Only use ypan on hardware text mode when scrolling the
-@@ -2138,6 +2298,7 @@
+@@ -2144,6 +2304,7 @@ static int fbcon_resize(struct vc_data *vc, unsigned int width,
  		par->var = info->var;
  	}
  	updatescrollmode(p, info, vc);
@@ -231,7 +233,7 @@
  	return 0;
  }
  
-@@ -2152,6 +2313,9 @@
+@@ -2158,6 +2319,9 @@ static bool fbcon_switch(struct vc_data *vc)
  	info = fbcon_info_from_console(vc->vc_num);
  	par = info->fbcon_par;
  
@@ -241,7 +243,7 @@
  	if (logo_shown >= 0) {
  		struct vc_data *conp2 = vc_cons[logo_shown].d;
  
-@@ -3143,6 +3307,7 @@
+@@ -3228,6 +3392,7 @@ static const struct consw fb_con = {
  	.con_set_palette 	= fbcon_set_palette,
  	.con_invert_region 	= fbcon_invert_region,
  	.con_resize             = fbcon_resize,
