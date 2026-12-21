@@ -18,7 +18,7 @@ DIR=/etc/dipper-wl
 CONF=$DIR/keyboard.conf COLORS=$DIR/keyboard-colors.conf
 usage() { sed -n '3,17s/^# *//p' "$0"; exit "$1"; }
 range() { case $1 in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -ge "$2" ] && [ "$1" -le "$3" ]; }
-setting() { (HEIGHT_PERCENT=36 GAP=2 TOP_FONT=65 BOTTOM_FONT=65 VIBRATE=on VIBRATE_STRENGTH=30 VIBRATE_MS=25; [ -r $CONF ] && . $CONF; eval echo "\$$1"); }
+setting() { (HEIGHT_PERCENT=36 GAP=2 TOP_FONT=65 BOTTOM_FONT=65 VIBRATE=on VIBRATE_STRENGTH=60 VIBRATE_MS=25; [ -r $CONF ] && . $CONF; eval echo "\$$1"); }
 # Store one setting, keep the others that were changed before
 save() { k=$1 v=$2; touch $CONF; sed -i "/^$k=/d" $CONF; echo "$k=$v" >> $CONF; }
 root() { [ "$(id -u)" = 0 ] || { echo "Use: sudo dipper-keyboard $*" >&2; exit 1; }; }

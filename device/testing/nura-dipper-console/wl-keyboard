@@ -7,7 +7,7 @@ while :; do
 	# Line height of the console font in pixels (JetBrains Mono size 11: 39, size 9: 33; foot.ini) and sway's top gap in points
 	LINE_PX=39 TOP=4
 	# Key-press buzz: strength in %, length in ms
-	VIBRATE=on VIBRATE_STRENGTH=30 VIBRATE_MS=25
+	VIBRATE=on VIBRATE_STRENGTH=60 VIBRATE_MS=25
 	[ -r /etc/dipper-wl/keyboard.conf ] && . /etc/dipper-wl/keyboard.conf
 	# The screen is 1079 points high (2158 pixels at scale 2). The keyboard takes the rest of the screen
 	# after a whole number of console lines, so the status line sits right on top of it.
