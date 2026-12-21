@@ -32,6 +32,7 @@ makedepends="
 	"
 source="linux-$_tag.tar.gz::https://gitlab.com/sdm845-mainline/linux/-/archive/$_tag/linux-$_tag.tar.gz
 	config-${pkgname#linux-}.$arch
+	sdm845-nt36672a-devm-panel-add.patch
 	ath10k-wcn3990-vht.patch
 	mac80211-sta-destroy-nowarn.patch
 	fbcon-scrollback.patch
@@ -109,6 +110,7 @@ package() {
 sha512sums="
 932bbda28dbffe05d2e496f1b8259f3d36b279c310757bd652622c4a729ab4384c963eb498ee8ff188ab040d805ec8237ade40d02ca4e9fcb36abcf190d61344  linux-sdm845-7.3.7-r0.tar.gz
 0350f2fab319cdf374297742bfa171933cd9d97d1d5b7065f7627f9e4b8ab15df302fcec831476bea77b09eacba8aaa3d2bd7c616d6e91df9500c150f50918a2  config-postmarketos-qcom-sdm845.aarch64
+dcf12fe14aef2723e89e6016ef0bd0774d0251a3161f5e549450b8fa3482b5ecb15d05ff84b903f8019e29f3577d0d84292e9065a96c083fe619ddec405dbd3a  sdm845-nt36672a-devm-panel-add.patch
 91b7e3f69bee905ca0d6ede5d9222c4a20afc211da2303ee01c98b55a1892223e07b204b90e755b5731f758092a3c851e04a9ad1657b35c879cccf092aa06286  ath10k-wcn3990-vht.patch
 dbaae38f41421649d57940e1c7c790b0c2eb93d8ad5efc696ca02dfa47ec4ea6a28214154bd136e948561f2975a22338440f364639ca16f81101a847f8109262  mac80211-sta-destroy-nowarn.patch
 fdfd02d86d12dc48b7e80b7984bcd699d89e14344651b7b425459dccaac9eb0cabbb9a027717b0d73febd439375fb6566c4e04894650fb5668d3d4072a053d33  fbcon-scrollback.patch

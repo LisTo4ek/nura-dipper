@@ -1,0 +1,19 @@
+drm/panel: novatek-nt36672a: fix build, devm_drm_panel_add() takes the device
+
+sdm845-7.3.7-r0 commit d246498fd95a ("Make use of prepare_prev_first")
+calls devm_drm_panel_add(&pinfo->base), but in 7.3 the function is
+devm_drm_panel_add(struct device *dev, struct drm_panel *panel).
+
+diff --git a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
+index 9a231e21e..93490f021 100644
+--- a/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
++++ b/drivers/gpu/drm/panel/panel-novatek-nt36672a.c
+@@ -614,7 +614,7 @@ static int nt36672a_panel_add(struct nt36672a_panel *pinfo)
+ 
+ 	pinfo->base.prepare_prev_first = true;
+ 
+-	return devm_drm_panel_add(&pinfo->base);
++	return devm_drm_panel_add(dev, &pinfo->base);
+ }
+ 
+ static int nt36672a_panel_probe(struct mipi_dsi_device *dsi)
