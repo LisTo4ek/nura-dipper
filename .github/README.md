@@ -21,6 +21,7 @@ Tested on this phone:
 - Display and touch (Samsung EA8074 panel; the top 90 rows stay free for the notch)
 - Wi-Fi (WCN3990; power save off, fixed MAC address from the serial number)
 - USB networking and USB-C detection (PMI8998 Type-C driver), charging, battery level
+- Bluetooth (WCN3990 with the generic NVM; scanning finds BR/EDR and LE devices)
 - Vibration motor (PMI8998 haptics, `/dev/input/event*` named `spmi_haptics`)
 - Long uptime: the hard hangs are fixed (missing `tz_mem` reservation), see [stability](../docs/dipper/stability.md)
 

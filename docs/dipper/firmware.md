@@ -25,7 +25,7 @@ It collects exactly the files in `firmware.list` and stops if one is missing.
 | `qcom/sdm845/Xiaomi/dipper/ipa_fws.mbn` | IPA (mobile data) |
 | `qcom/sdm845/Xiaomi/dipper/cdsp.mbn`, `slpi.mbn`, `venus.mbn` (+ `.jsn`) | compute DSP, sensors, video |
 | `ath10k/WCN3990/hw1.0/board-2.bin`, `firmware-5.bin`, `wlanmdsp.mbn` | Wi-Fi board data |
-| `qca/Xiaomi/dipper/crnv21.bin` | Bluetooth calibration (NVM) |
+| `qca/Xiaomi/dipper/crnv21.bin` | Bluetooth calibration (NVM); not used since kernel 7.3.7, see [kernel.md](kernel.md) |
 | `tas2557_uCDSP.bin` | speaker amplifier |
 
 GPU `a630_gmu.bin` / `a630_sqe.fw` and the QCA Bluetooth firmware come from Nura's `linux-firmware-*` packages.
