@@ -8,6 +8,7 @@
 #include <linux/input.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
@@ -33,14 +34,26 @@ int main(int argc, char **argv)
 		return 2;
 	}
 
-	/* The PMI8998 driver reads the high byte of the magnitude as a percentage */
 	struct ff_effect effect = {
 		.type = FF_RUMBLE,
 		.id = -1,
 		.replay.length = ms,
-		.u.rumble.strong_magnitude = percent << 8,
 	};
 	int fd = open(dev, O_RDWR | O_CLOEXEC);
+	char name[64] = "";
+
+	/*
+	 * Kernel 7.1 driver ("spmi_haptics") reads the high byte of the
+	 * magnitude as a percentage; the 7.3+ driver ("pmi8998_haptics")
+	 * scales the motor voltage linearly over 0-65535.
+	 */
+	if (fd >= 0)
+		ioctl(fd, EVIOCGNAME(sizeof name - 1), name);
+	if (strcmp(name, "spmi_haptics") == 0)
+		effect.u.rumble.strong_magnitude = percent << 8;
+	else
+		effect.u.rumble.strong_magnitude = percent * 0xffff / 100;
+
 	if (fd < 0 || ioctl(fd, EVIOCSFF, &effect) < 0) {
 		perror(dev);
 		if (!once)

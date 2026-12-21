@@ -1,3 +1,5 @@
 # Vibration motor of the Mi 8 (PMI8998 haptics): fixed name /dev/input/vibrator, usable by the wheel group
-# (key-press buzz of the screen console's keyboard, dipper-buzz)
+# (key-press buzz of the screen console's keyboard, dipper-buzz).
+# Kernel 7.1: "spmi_haptics", kernel 7.3+: "pmi8998_haptics".
 SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="spmi_haptics", SYMLINK+="input/vibrator", GROUP="wheel", MODE="0660"
+SUBSYSTEM=="input", KERNEL=="event*", ATTRS{name}=="pmi8998_haptics", SYMLINK+="input/vibrator", GROUP="wheel", MODE="0660"

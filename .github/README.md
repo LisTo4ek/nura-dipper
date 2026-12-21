@@ -22,7 +22,7 @@ Tested on this phone:
 - Wi-Fi (WCN3990; power save off, fixed MAC address from the serial number)
 - USB networking and USB-C detection (PMI8998 Type-C driver), charging, battery level
 - Bluetooth (WCN3990 with the generic NVM; scanning finds BR/EDR and LE devices)
-- Vibration motor (PMI8998 haptics, `/dev/input/event*` named `spmi_haptics`)
+- Vibration motor (PMI8998 haptics, `/dev/input/event*` named `spmi_haptics`, on kernel 7.3+ `pmi8998_haptics`)
 - Long uptime: the hard hangs are fixed (missing `tz_mem` reservation), see [stability](../docs/dipper/stability.md)
 
 Reported working by [debian-dipper](https://github.com/2114460639/debian-dipper), with the same kernel patches,
