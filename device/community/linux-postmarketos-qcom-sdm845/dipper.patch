@@ -46,10 +46,10 @@ index 1c86e7e98..0934e05b8 100644
  dtb-$(CONFIG_ARCH_QCOM)	+= sdm850-lenovo-yoga-c630.dtb
 diff --git a/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi
 new file mode 100644
-index 000000000..4c76f3094
+index 000000000..b05d10ed2
 --- /dev/null
 +++ b/arch/arm64/boot/dts/qcom/sdm845-xiaomi-dipper-common.dtsi
-@@ -0,0 +1,856 @@
+@@ -0,0 +1,861 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Xiaomi Mi 8 family common device tree source.
@@ -741,7 +741,12 @@ index 000000000..4c76f3094
 +	bluetooth {
 +		compatible = "qcom,wcn3990-bt";
 +
-+		firmware-name = "Xiaomi/dipper/crnv21.bin";
++		/*
++		 * Generic qca/crnv21.bin (as on beryllium): the controller rejects
++		 * the NVM from the stock firmware (TLV result 0x5) with the current
++		 * crbtfw21.tlv, then never acks the IBS wake and every HCI command
++		 * times out.
++		 */
 +
 +		vddio-supply = <&vreg_s4a_1p8>;
 +		vddxo-supply = <&vreg_l7a_1p8>;
